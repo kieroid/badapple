@@ -26,9 +26,11 @@
 # "make check" is the only target that works on a bare checkout. The headers
 # under include/ are copies of the kernel ones so it needs no kernel tree.
 
-DTS := dts/t8020-d331p.dts
-DTB := build/t8020-d331p.dtb
-PP  := build/t8020-d331p.dts.pp
+# d331p is the XS Max, n841 the XR.
+BOARD ?= d331p
+DTS := dts/t8020-$(BOARD).dts
+DTB := build/t8020-$(BOARD).dtb
+PP  := build/t8020-$(BOARD).dts.pp
 
 CPPFLAGS := -nostdinc -Iinclude -Idts -undef -D__DTS__ -x assembler-with-cpp
 
@@ -57,8 +59,8 @@ IM4M := build/hoolock-docs/binaries/im4m/0x8015.im4m
 # Where an unpacked IPSW is, for "make images" only. The file names carry a
 # build number, so match on the stem.
 IPSW     ?=
-IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.d331p*.im4p))
-ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.d331pap*.im4p))
+IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.$(BOARD)*.im4p))
+ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.$(BOARD)ap*.im4p))
 MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/D331p_Multitouch.im4p))
 GFX_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/agx/armfw_g11p.im4p))
 # The .ipsw file itself, for the wifi and Bluetooth firmware, which sits in the
@@ -166,7 +168,9 @@ $(IMAGE): FORCE
 	    --enable CONFIG_DRM_APPLE_H11P \
 	    --enable CONFIG_INPUT_TOUCHSCREEN \
 	    --enable CONFIG_TOUCHSCREEN_APPLE_MT_SPI \
-	    --enable CONFIG_DRM_AGX $(KCONFIG_EXTRA)
+	    --enable CONFIG_DRM_AGX \
+	    --enable CONFIG_WWAN --module CONFIG_IOSM --enable CONFIG_MODULE_UNLOAD \
+	    $(KCONFIG_EXTRA)
 	$(MAKE) -C $(KDIR) $(KBUILD) olddefconfig
 	$(MAKE) -C $(KDIR) $(KBUILD) -j$$(nproc) Image.gz
 

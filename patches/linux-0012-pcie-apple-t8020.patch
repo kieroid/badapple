@@ -1,5 +1,5 @@
 diff --git a/drivers/pci/controller/pcie-apple.c b/drivers/pci/controller/pcie-apple.c
-index c2cffc065..541715cf5 100644
+index c2cffc065..57c8e0514 100644
 --- a/drivers/pci/controller/pcie-apple.c
 +++ b/drivers/pci/controller/pcie-apple.c
 @@ -555,7 +555,7 @@ static int apple_pcie_setup_port(struct apple_pcie *pcie,
@@ -26,6 +26,15 @@ index c2cffc065..541715cf5 100644
  	port = devm_kzalloc(pcie->dev, sizeof(*port), GFP_KERNEL);
  	if (!port)
  		return -ENOMEM;
+@@ -660,7 +668,7 @@ static int apple_pcie_setup_port(struct apple_pcie *pcie,
+ 
+ 	writel_relaxed(PORT_LTSSMCTL_START, port->base + PORT_LTSSMCTL);
+ 
+-	if (!wait_for_completion_timeout(&pcie->event, HZ / 10))
++	if (!wait_for_completion_timeout(&pcie->event, HZ))
+ 		dev_warn(pcie->dev, "%pOF link didn't come up\n", np);
+ 
+ 	return 0;
 @@ -762,6 +770,13 @@ static int apple_pcie_enable_device(struct pci_host_bridge *bridge, struct pci_d
  	if (!port)
  		return 0;

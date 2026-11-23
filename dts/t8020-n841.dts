@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-2.0+ OR MIT
+/*
+ * Apple iPhone XR, N841AP, iPhone11,8. Minimal board file on badapple's
+ * t8020.dtsi: console, USB gadget, framebuffer. For modem bring-up; the
+ * XR-specific display, touch and UART Bluetooth (see Project-Cascadia's
+ * t8020-n841.dts) are left out.
+ */
+
+/dts-v1/;
+
+#include "t8020.dtsi"
+
+/ {
+	compatible = "apple,n841", "apple,t8020", "apple,arm-platform";
+	model = "Apple iPhone XR";
+	chassis-type = "handset";
+
+	aliases {
+		serial0 = &serial0;
+		/* m1n1 copies the ADT's otgphyctrl config through this alias. */
+		ausbphy0 = &ausbphy0;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		stdout-path = "serial0";
+
+		framebuffer0: framebuffer@0 {
+			compatible = "apple,simple-framebuffer", "simple-framebuffer";
+			reg = <0 0 0 0>; /* To be filled by loader */
+			power-domains = <&ps_disp0_be &ps_mipi_dsi &ps_disp0_hilo &ps_disp0_ppp>;
+			status = "disabled";
+		};
+	};
+
+	memory@800000000 {
+		device_type = "memory";
+		reg = <0x8 0 0 0>; /* To be filled by loader */
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+	};
+};
+
+&serial0 {
+	status = "okay";
+};
+
+/* The baseband, for modem bring-up. */
+&port03 {
+	status = "okay";
+};
+
+/*
+ * bb_rst (function-bb_rst of /baseband, AP GPIO 207, active low). iBoot
+ * leaves the pin off, so the modem sits in reset and never links.
+ */
+&pinctrl_ap {
+	bb-rst-hog {
+		gpio-hog;
+		gpios = <207 0>;
+		output-high;
+		line-name = "bb_rst";
+	};
+};
+
+/*
+ * sw_sdn (function-sw_sdn of /baseband, AP GPIO 7) is active low despite the
+ * ADT flag: iBoot leaves it low and the modem stays shut down, never
+ * asserting CLKREQ#. High, it comes up within 50 ms.
+ */
+&pinctrl_ap {
+	bb-sdn-hog {
+		gpio-hog;
+		gpios = <7 0>;
+		output-high;
+		line-name = "bb_sw_sdn";
+	};
+};

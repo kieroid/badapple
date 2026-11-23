@@ -19,6 +19,7 @@ Registers, gotchas, and things that turned out wrong.
 | [gpu-vulkan.md](gpu-vulkan.md) | Honeykrisp, running the tests |
 | [audio.md](audio.md) | SIO, MCA, codec, earpiece amp |
 | [aop.md](aop.md) | always-on coprocessor, sensors (in progress) |
+| [modem.md](modem.md) | XMM7560 baseband, flashless boot, runtime crash |
 | [debugging.md](debugging.md) | tips and corrections |
 
 ## postmarketOS
@@ -72,6 +73,7 @@ The user is `user`, password `147147`.
 | Audio DMA (SIO), MCA at 48 kHz | :white_check_mark: |
 | Earpiece sound | :white_check_mark: |
 | AOP sensors, proximity | :x: |
+| Modem boot to run stage (XR) | :white_check_mark: |
 | Camera, cellular | :x: |
 
 ## Known gaps
