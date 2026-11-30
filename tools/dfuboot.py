@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 import usb.core
+import usb.util
 
 DFU_PRODUCT = 0x1227
 
@@ -35,8 +36,10 @@ REQ_ABORT = 6
 REQ_BOOT = 8
 OUT_REQUEST = 0x21
 
-# What the handler accepts in one control transfer.
+# What the handler accepts in one control transfer. At full speed, as
+# through germin8's passthrough, more than three packets never finish.
 CHUNK = 0x800
+CHUNK_FULL_SPEED = 192
 
 
 def find_pwned():
@@ -64,10 +67,11 @@ def main():
     device, serial = find_pwned()
     print(f"  {serial}")
 
+    chunk = CHUNK_FULL_SPEED if device.speed == usb.util.SPEED_FULL else CHUNK
     print(f"upload {image} ({len(data)} bytes)")
-    for offset in range(0, len(data), CHUNK):
+    for offset in range(0, len(data), chunk):
         device.ctrl_transfer(OUT_REQUEST, REQ_DNLOAD, 0, 0,
-                             data[offset:offset + CHUNK], 5000)
+                             data[offset:offset + chunk], 5000)
     device.ctrl_transfer(OUT_REQUEST, REQ_DNLOAD, 0, 0, None, 1000)
 
     # The image takes over before the status stage comes back, so a pipe error
