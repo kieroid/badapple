@@ -65,7 +65,8 @@ The user is `user`, password `147147`.
 | Touch power off on suspend and unbind | :white_check_mark: |
 | Touch force sensor | :x: |
 | cpufreq | :white_check_mark: |
-| Boost, cpuidle | :x: |
+| cpuidle (core power down) | :white_check_mark: |
+| Boost | :x: |
 | PCIe, wifi, Bluetooth | :white_check_mark: |
 | GPU compute, OpenCL through Rusticl | :white_check_mark: |
 | GPU GLES 3.0 (dEQP-GLES3 44523 pass), kmscube, glmark2, weston, phosh, Plasma Mobile | :white_check_mark: |

@@ -1,0 +1,207 @@
+diff --git a/drivers/cpuidle/Kconfig.arm b/drivers/cpuidle/Kconfig.arm
+index b88b01aa5..e6be22ad6 100644
+--- a/drivers/cpuidle/Kconfig.arm
++++ b/drivers/cpuidle/Kconfig.arm
+@@ -130,3 +130,11 @@ config ARM_QCOM_SPM_CPUIDLE
+ 	  The Subsystem Power Manager (SPM) controls low power modes for the
+ 	  CPU and L2 cores. It interface with various system drivers to put
+ 	  the cores in low power modes.
++
++config ARM_APPLE_CPUIDLE
++	bool "Apple SoC CPU idle driver"
++	depends on ARM64
++	default ARCH_APPLE
++	select CPU_IDLE_MULTIPLE_DRIVERS
++	help
++	  Select this to enable cpuidle on Apple SoCs.
+diff --git a/drivers/cpuidle/Makefile b/drivers/cpuidle/Makefile
+index 88cbc2a7a..4cfa34c48 100644
+--- a/drivers/cpuidle/Makefile
++++ b/drivers/cpuidle/Makefile
+@@ -25,6 +25,7 @@ obj-$(CONFIG_ARM_U8500_CPUIDLE)         += cpuidle-ux500.o
+ obj-$(CONFIG_ARM_AT91_CPUIDLE)          += cpuidle-at91.o
+ obj-$(CONFIG_ARM_EXYNOS_CPUIDLE)        += cpuidle-exynos.o
+ obj-$(CONFIG_ARM_CPUIDLE)		+= cpuidle-arm.o
++obj-$(CONFIG_ARM_APPLE_CPUIDLE)		+= cpuidle-apple.o
+ obj-$(CONFIG_ARM_PSCI_CPUIDLE)		+= cpuidle-psci.o
+ obj-$(CONFIG_ARM_PSCI_CPUIDLE_DOMAIN)	+= cpuidle-psci-domain.o
+ obj-$(CONFIG_ARM_TEGRA_CPUIDLE)		+= cpuidle-tegra.o
+diff --git a/drivers/cpuidle/cpuidle-apple.c b/drivers/cpuidle/cpuidle-apple.c
+new file mode 100644
+index 000000000..3ea1031cd
+--- /dev/null
++++ b/drivers/cpuidle/cpuidle-apple.c
+@@ -0,0 +1,173 @@
++// SPDX-License-Identifier: GPL-2.0-only OR MIT
++/*
++ * Copyright The Asahi Linux Contributors
++ *
++ * CPU idle support for Apple SoCs
++ */
++
++#include <linux/init.h>
++#include <linux/cpuidle.h>
++#include <linux/cpu_pm.h>
++#include <linux/platform_device.h>
++#include <linux/of.h>
++#include <asm/cpuidle.h>
++
++enum idle_state {
++	STATE_WFI,
++	STATE_PWRDOWN,
++	STATE_COUNT
++};
++
++asm(
++	".pushsection .cpuidle.text, \"ax\"\n"
++	".type apple_cpu_deep_wfi, @function\n"
++	"apple_cpu_deep_wfi:\n"
++		"str x30, [sp, #-16]!\n"
++		"stp x28, x29, [sp, #-16]!\n"
++		"stp x26, x27, [sp, #-16]!\n"
++		"stp x24, x25, [sp, #-16]!\n"
++		"stp x22, x23, [sp, #-16]!\n"
++		"stp x20, x21, [sp, #-16]!\n"
++		"stp x18, x19, [sp, #-16]!\n"
++
++		"mrs x0, s3_5_c15_c5_0\n"
++		"orr x0, x0, #(3L << 24)\n"
++		"msr s3_5_c15_c5_0, x0\n"
++
++	"1:\n"
++		"dsb sy\n"
++		"wfi\n"
++
++		"mrs x0, ISR_EL1\n"
++		"cbz x0, 1b\n"
++
++		"mrs x0, s3_5_c15_c5_0\n"
++		"bic x0, x0, #(1L << 24)\n"
++		"msr s3_5_c15_c5_0, x0\n"
++
++		"ldp x18, x19, [sp], #16\n"
++		"ldp x20, x21, [sp], #16\n"
++		"ldp x22, x23, [sp], #16\n"
++		"ldp x24, x25, [sp], #16\n"
++		"ldp x26, x27, [sp], #16\n"
++		"ldp x28, x29, [sp], #16\n"
++		"ldr x30, [sp], #16\n"
++
++		"ret\n"
++	".popsection\n"
++);
++
++void apple_cpu_deep_wfi(void);
++
++static __cpuidle int apple_enter_wfi(struct cpuidle_device *dev, struct cpuidle_driver *drv, int index)
++{
++	cpu_do_idle();
++	return index;
++}
++
++static __cpuidle int apple_enter_idle(struct cpuidle_device *dev, struct cpuidle_driver *drv, int index)
++{
++	/*
++	 * Deep WFI will clobber FP state, among other things.
++	 * The CPU PM notifier will take care of saving that and anything else
++	 * that needs to be notified of the CPU powering down.
++	 */
++	if (cpu_pm_enter())
++		return -1;
++
++	ct_cpuidle_enter();
++
++	switch(index) {
++	case STATE_PWRDOWN:
++		apple_cpu_deep_wfi();
++		break;
++	default:
++		WARN_ON(1);
++		break;
++	}
++
++	ct_cpuidle_exit();
++
++	cpu_pm_exit();
++
++	return index;
++}
++
++static struct cpuidle_driver apple_idle_driver = {
++	.name = "apple_idle",
++	.owner = THIS_MODULE,
++	.states = {
++		[STATE_WFI] = {
++			.enter			= apple_enter_wfi,
++			.enter_s2idle		= apple_enter_wfi,
++			.exit_latency		= 1,
++			.target_residency	= 1,
++			.power_usage            = UINT_MAX,
++			.name			= "WFI",
++			.desc			= "CPU clock-gated",
++			.flags			= 0,
++		},
++		[STATE_PWRDOWN] = {
++			.enter			= apple_enter_idle,
++			.enter_s2idle		= apple_enter_idle,
++			.exit_latency		= 10,
++			.target_residency	= 10000,
++			.power_usage            = 0,
++			.name			= "CPU PD",
++			.desc			= "CPU/cluster powered down",
++			.flags			= CPUIDLE_FLAG_RCU_IDLE,
++		},
++	},
++	.safe_state_index = STATE_WFI,
++	.state_count = STATE_COUNT,
++};
++
++static int apple_cpuidle_probe(struct platform_device *pdev)
++{
++	return cpuidle_register(&apple_idle_driver, NULL);
++}
++
++static struct platform_driver apple_cpuidle_driver = {
++	.driver = {
++		.name = "cpuidle-apple",
++	},
++	.probe = apple_cpuidle_probe,
++};
++
++static int __init apple_cpuidle_init(void)
++{
++	struct platform_device *pdev;
++	int ret;
++
++	ret = platform_driver_register(&apple_cpuidle_driver);
++	if (ret)
++		return ret;
++
++	if (!of_machine_is_compatible("apple,arm-platform"))
++		return 0;
++
++	if (!(of_machine_is_compatible("apple,t8020") ||
++	      of_machine_is_compatible("apple,t8103") ||
++	      of_machine_is_compatible("apple,t8112") ||
++	      of_machine_is_compatible("apple,t8122") ||
++	      of_machine_is_compatible("apple,t6000") ||
++	      of_machine_is_compatible("apple,t6001") ||
++	      of_machine_is_compatible("apple,t6002") ||
++	      of_machine_is_compatible("apple,t6020") ||
++	      of_machine_is_compatible("apple,t6021") ||
++	      of_machine_is_compatible("apple,t6022") ||
++	      of_machine_is_compatible("apple,t6030") ||
++	      of_machine_is_compatible("apple,t6031") ||
++	      of_machine_is_compatible("apple,t6032") ||
++	      of_machine_is_compatible("apple,t6034")))
++		return 0;
++
++	pdev = platform_device_register_simple("cpuidle-apple", -1, NULL, 0);
++	if (IS_ERR(pdev)) {
++		platform_driver_unregister(&apple_cpuidle_driver);
++		return PTR_ERR(pdev);
++	}
++
++	return 0;
++}
++device_initcall(apple_cpuidle_init);

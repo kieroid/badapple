@@ -1482,6 +1482,11 @@
 	apple,always-on;
 };
 
+/* The codec's bus. Like spi1, it does not reach 0xf again (0xa4f) after s2idle. */
+&ps_spi3 {
+	apple,always-on;
+};
+
 &ps_uart0 {
 	apple,always-on;
 };

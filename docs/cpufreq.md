@@ -50,5 +50,22 @@ Two zones, `pcpu-thermal` and `ecpu-thermal`: passive at 85 C, critical at
 
 ## Boost
 
-Pstate 7 works by hand, 8 reads back as 7. Likely needs cpuidle that powers
-a core down. Neither is in the OPP tables.
+Pstate 7 works by hand, 8 reads back as 7. Neither is in the OPP tables:
+pstate 7 is 2.5% over pstate 6.
+
+## cpuidle
+
+`linux-0026` is Asahi's downstream `cpuidle-apple` with `apple,t8020` added.
+Its second state, CPU PD, sets `CYC_OVRD` bits 25:24 to 3 around WFI, which
+powers the core down. The A12 has architectural retention (`AIDR_EL1` bit 2,
+it reads 7 on every core) and m1n1 leaves WFI mode 2, the same setup as M1.
+
+Idle cores spend about 85% of their time in CPU PD. With the screen on, the
+phone draws about 1.09 W instead of 1.16 W. s2idle goes through the same
+states and still resumes.
+
+## Power
+
+`hwmon` shows the SMC's USB input and battery rails (`VP0u`, `IQ0u`, `VQ0B`,
+`IQ0B`, 48.16 fixed point). Input power minus battery power is the phone's
+draw. The SMC has no `PSTR`.

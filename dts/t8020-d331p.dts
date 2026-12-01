@@ -254,3 +254,29 @@
 &ps_uart_p {
 	apple,always-on;
 };
+
+/*
+ * Input and battery rails, 48.16 fixed point ("ioft"). Input power minus
+ * battery power is what the phone draws.
+ */
+&smc_hwmon {
+	voltage-VP0u {
+		apple,key-id = "VP0u";
+		label = "USB Input Voltage";
+	};
+
+	current-IQ0u {
+		apple,key-id = "IQ0u";
+		label = "USB Input Current";
+	};
+
+	voltage-VQ0B {
+		apple,key-id = "VQ0B";
+		label = "Battery Voltage";
+	};
+
+	current-IQ0B {
+		apple,key-id = "IQ0B";
+		label = "Battery Current";
+	};
+};
