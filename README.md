@@ -59,7 +59,7 @@ command. The first USB attach often fails and retries, so give it a minute.
 
 | Display | Touch | USB | Storage | SMP | cpufreq | Wifi | Bluetooth | GPU | Audio | Sensors | Camera | Cellular |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :construction: | :construction: | :x: | :x: | :x: |
+| :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :construction: | :construction: | :construction: | :x: | :x: |
 
 Full list in [docs](docs/README.md#status).
 

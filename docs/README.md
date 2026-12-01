@@ -72,7 +72,8 @@ The user is `user`, password `147147`.
 | GPU tilebuffer, Vulkan MSAA and descriptor indexing | :x: |
 | Audio DMA (SIO), MCA at 48 kHz | :white_check_mark: |
 | Earpiece sound | :white_check_mark: |
-| AOP sensors, proximity | :x: |
+| Barometer, compass, light sensor (raw counts) | :white_check_mark: |
+| Accelerometer, gyro, proximity | :x: |
 | Modem boot to run stage (XR) | :white_check_mark: |
 | Camera, cellular | :x: |
 
@@ -90,3 +91,5 @@ The user is `user`, password `147147`.
    behind the AOP. See [audio.md](audio.md).
 8. The AOP firmware loads, but the AP cannot reach its DART yet. See
    [aop.md](aop.md).
+9. The accelerometer and gyro on the AOP SPI bus do not answer yet, so there
+   is no screen rotation. See [aop.md](aop.md#accelerometer-and-gyro).

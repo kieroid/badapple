@@ -108,3 +108,20 @@ that is not in the ADT. Which channel sees which colour is not known yet:
 channels 0 and 5 always read about the same, and channel 4 reads highest.
 With the defaults, a bright lamp close to the phone saturates channels 1, 3
 and 4 at 65535.
+
+### Accelerometer and gyro
+
+A Bosch BMI282 (an Apple BMI262 variant, ID 0xe4 in register 0) on the AOP
+SPI master. Not working yet.
+
+- The master at 0x24a850000 is the older Samsung-style block that touch also
+  uses (`linux-0010`). Its power domain is 0x84068, off at boot. With it on,
+  transfers run and the FIFOs fill.
+- AOP pins 0 to 4 are the SPI pins, pin 0 is MISO. Pin 13 is the IMU interrupt.
+- The AOP firmware reads the ID at 8 MHz, 10 ms after setup, after one
+  throwaway read.
+- The ID read returns 0 whatever we try as chip select: the master's own, or
+  AOP GPIO 1, 3, 5 or 6. MISO floats (a pull-up reads 1 when idle), so nothing
+  drives it. The firmware passes an "SPI id" (1 for the IMU) to
+  the sequencer in front of the master (0x24a840000), so the chip select
+  probably comes from that sequencer.
