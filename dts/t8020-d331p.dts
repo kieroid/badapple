@@ -214,6 +214,11 @@
 &aop_i2c1 {
 	status = "okay";
 
+	magnetometer@e {
+		compatible = "alps,hscdtd602a";
+		reg = <0x0e>;
+	};
+
 	pressure@76 {
 		compatible = "bosch,bmp284";
 		reg = <0x76>;

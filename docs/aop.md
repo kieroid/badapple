@@ -66,3 +66,23 @@ driver). It mixes two Bosch generations:
 The AOP firmware also writes 0xf2 = 1, 0xf1 = 1, 0xf0 = 0 and 0xef = 7; the
 readings are right without them. On the XR the barometer is on the AOP SPI
 bus instead.
+
+### Compass
+
+ALPS HSCDTD602A ("Moly") at 0x0e, `linux-0024` (`hscdtd602a`, IIO). No
+datasheet; the start sequence is the AOP firmware's, the rest was measured.
+
+| reg | use |
+|---|---|
+| 0x00, 0x01 | ID 0xdd, 0x40 (0x02 revision) |
+| 0x16 | 0x40 on, 0xc0 standby |
+| 0x14, 0x15 | 7 and 4 at start, meaning unknown |
+| 0x17 | 0x24 continuous, 0x20 idle |
+| 0x1c | temperature, s16 big endian, unscaled |
+| 0x1e, 0x20, 0x22 | X, Y, Z, s16 big endian |
+| 0x6f | six s8 cross-axis terms (x 0.0005), not applied |
+
+Scale is about 0.1 uT per count: a sphere fit over a full turn gives 487
+counts for Lubbock's 48.8 uT. The hard-iron offset is large (about 1077, 650,
+4155 counts on this phone), so userspace needs its own calibration. Use
+`i2c_transfer` for the data: the PA Semi adapter has no SMBus block reads.
