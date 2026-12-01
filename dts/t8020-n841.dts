@@ -83,3 +83,52 @@
 		line-name = "bb_sw_sdn";
 	};
 };
+
+/*
+ * The XR PMU is a Dialog D2542, not Imola: its legacy scratchpad sits at
+ * 0x6000 (ADT spmi-pmu info-leg_scrpad), not 0xa000. Same layout as the
+ * T8015 agnes PMU in mainline, RTC included.
+ */
+&pmic {
+	/delete-node/ nvmem@a000;
+
+	rtc@1400 {
+		compatible = "apple,d2542-pmic-rtc", "apple,antigua-pmic-rtc";
+		reg = <0x1400 0x10>;
+		nvmem-cells = <&rtc_offset>;
+		nvmem-cell-names = "rtc_offset";
+	};
+
+	nvmem@6000 {
+		compatible = "apple,pmic-nvmem";
+		reg = <0x6000 0x28>;
+
+		nvmem-layout {
+			compatible = "fixed-layout";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			boot_stage: boot-stage@1 {
+				reg = <0x1 0x1>;
+			};
+
+			boot_error_count: boot-error-count@2,0 {
+				reg = <0x2 0x1>;
+				bits = <0 4>;
+			};
+
+			panic_count: panic-count@2,4 {
+				reg = <0x2 0x1>;
+				bits = <4 4>;
+			};
+
+			rtc_offset: rtc-offset@4 {
+				reg = <0x4 0x4>;
+			};
+
+			shutdown_flag: shutdown-flag@f {
+				reg = <0xf 0x1>;
+			};
+		};
+	};
+};

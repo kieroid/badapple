@@ -1132,7 +1132,7 @@
 			#address-cells = <2>;
 			#size-cells = <0>;
 
-			pmic@f {
+			pmic: pmic@f {
 				compatible = "apple,imola-pmic",
 					     "apple,spmi-pmic";
 				/* second cell 0 is SPMI_USID */
