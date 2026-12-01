@@ -209,6 +209,11 @@
 /* AOP I2C, driven from Linux while the AOP is stopped. */
 &aop_i2c0 {
 	status = "okay";
+
+	light-sensor@29 {
+		compatible = "apple,ct721";
+		reg = <0x29>;
+	};
 };
 
 &aop_i2c1 {

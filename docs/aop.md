@@ -86,3 +86,25 @@ Scale is about 0.1 uT per count: a sphere fit over a full turn gives 487
 counts for Lubbock's 48.8 uT. The hard-iron offset is large (about 1077, 650,
 4155 counts on this phone), so userspace needs its own calibration. Use
 `i2c_transfer` for the data: the PA Semi adapter has no SMBus block reads.
+
+### Light sensor
+
+Apple CT721 ("IceFish") at 0x29, `linux-0025` (`ct721`, IIO). No datasheet;
+registers follow the AOP firmware (ALSCT721.cpp).
+
+| reg | use |
+|---|---|
+| 0xa4 | ID, 0xf8 in the top six bits; 0xe1 low bits 3 means CT723 |
+| 0xe3 | four-byte serial |
+| 0x86 | 4, written once at start |
+| 0x87 | gain, 8 by default |
+| 0x88 | integration time, (256 - n) x 2.78 ms, 0x24 by default |
+| 0x89 | 0x23 on, 0 off |
+| 0x8a | status (bit 1 new data, bit 2 saturated), then six u16 LE channels |
+
+Reading 0x8a clears the sample, so the driver keeps the last valid one. Raw
+counts only: iOS turns them into lux with a 220-byte calibration per phone
+that is not in the ADT. Which channel sees which colour is not known yet:
+channels 0 and 5 always read about the same, and channel 4 reads highest.
+With the defaults, a bright lamp close to the phone saturates channels 1, 3
+and 4 at 65535.

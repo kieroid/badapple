@@ -18,7 +18,7 @@ Registers, gotchas, and things that turned out wrong.
 | [gpu-graphics.md](gpu-graphics.md) | graphics state, tilebuffer, tiling heap |
 | [gpu-vulkan.md](gpu-vulkan.md) | Honeykrisp, running the tests |
 | [audio.md](audio.md) | SIO, MCA, codec, earpiece amp |
-| [aop.md](aop.md) | always-on coprocessor, AOP I2C, barometer, compass |
+| [aop.md](aop.md) | always-on coprocessor, AOP I2C, barometer, compass, light sensor |
 | [modem.md](modem.md) | XMM7560 baseband, flashless boot, runtime crash |
 | [debugging.md](debugging.md) | tips and corrections |
 
