@@ -288,14 +288,31 @@
 	 * drops it by about 10 C. With a small hysteresis step_wise lets go on
 	 * the next poll and P runs at full speed most of the time, so the
 	 * hysteresis is wider than that swing.
+	 *
+	 * The default governor is power_allocator. In 300 s with all six cores
+	 * busy, step_wise peaked at 98 C, 7 C short of critical. power_allocator
+	 * held P at 1704 MHz, the die under 85 C and the battery 5x cooler, for
+	 * 17% less P throughput. The kernel derives its gains from
+	 * sustainable-power over (85 C - switch-on). Its own gains made P swing
+	 * between 744 and 2376 MHz, so switch-on sits at 25 C to cut them to a
+	 * quarter. Below about 76 C the budget is above what the cores draw.
+	 * sustainable-power is in energy model units: 1200 is about P at
+	 * 1704 MHz.
 	 */
 	thermal-zones {
 		pcpu-thermal {
 			polling-delay-passive = <250>;
 			polling-delay = <1000>;
+			sustainable-power = <1200>;
 			thermal-sensors = <&tempsensor_acc 0>;
 
 			trips {
+				pcpu-switch-on {
+					temperature = <25000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
 				pcpu_alert: pcpu-alert {
 					temperature = <85000>;
 					hysteresis = <10000>;
@@ -322,9 +339,16 @@
 		ecpu-thermal {
 			polling-delay-passive = <250>;
 			polling-delay = <1000>;
+			sustainable-power = <1000>;
 			thermal-sensors = <&tempsensor_acce 0>;
 
 			trips {
+				ecpu-switch-on {
+					temperature = <25000>;
+					hysteresis = <2000>;
+					type = "passive";
+				};
+
 				ecpu_alert: ecpu-alert {
 					temperature = <85000>;
 					hysteresis = <10000>;
