@@ -86,6 +86,6 @@ skipped.
 s2idle works from phosh's Suspend (`enable-suspend` in `sm.puri.phosh`),
 woken by the power button. genpd turns off every domain whose devices are
 suspended, and a driver without PM callbacks counts as suspended. The GPU,
-display, GPIO, i2c3, touch and serial drivers have none and came back reset
+display, GPIO, i2c3, SPI and serial drivers have none and came back reset
 (the GPU firmware for good), so their domains are always on. Wifi has to stay
 in D0, see wireless.md.

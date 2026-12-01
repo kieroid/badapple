@@ -34,10 +34,10 @@ index bfd9de833..de76bf1fc 100644
  obj-$(CONFIG_TOUCHSCREEN_ATMEL_MXT)	+= atmel_mxt_ts.o
 diff --git a/drivers/input/touchscreen/apple-mt-spi.c b/drivers/input/touchscreen/apple-mt-spi.c
 new file mode 100644
-index 000000000..778fa2947
+index 000000000..a135843af
 --- /dev/null
 +++ b/drivers/input/touchscreen/apple-mt-spi.c
-@@ -0,0 +1,823 @@
+@@ -0,0 +1,948 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple multitouch over SPI, as found on T8020
@@ -51,8 +51,7 @@ index 000000000..778fa2947
 + * The firmware is Apple's, so it is not here. tools/mtfw.py turns the one in
 + * the IPSW into the op list this reads.
 + *
-+ * Still missing: power off on remove and suspend, and the force sensor on
-+ * the second interface.
++ * Still missing: the force sensor on the second interface.
 + *
 + * Where every number here comes from is in docs/touch.md in the project.
 + */
@@ -70,10 +69,12 @@ index 000000000..778fa2947
 +#include <linux/iopoll.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
++#include <linux/pm.h>
 +#include <linux/property.h>
 +#include <linux/slab.h>
 +#include <linux/spi/spi.h>
 +#include <linux/unaligned.h>
++#include <linux/workqueue.h>
 +
 +/* Acorn display PMU registers, from AppleAcornDisplayPMU. */
 +#define ACORN_STATUS		0x04
@@ -178,6 +179,9 @@ index 000000000..778fa2947
 +	struct spi_device *spi;
 +	struct i2c_adapter *pmu;
 +	u16 pmu_addr;
++	const char *fw_name;
++	struct work_struct resume_work;
++	bool running;		/* powered, booted, interrupt on */
 +	struct gpio_desc *reset;
 +	void __iomem *clk;
 +	u8 *tx;
@@ -744,13 +748,131 @@ index 000000000..778fa2947
 +	return input_register_device(input);
 +}
 +
++/* Power on, release reset and replay the boot script: 2.6 s. */
++static int apple_mt_start_once(struct apple_mt *mt, const struct firmware *fw)
++{
++	int ret;
++
++	ret = apple_mt_power_on(mt);
++	if (ret)
++		return ret;
++
++	gpiod_set_value_cansleep(mt->reset, 0);
++	/* The chip pulls its interrupt line within a millisecond. */
++	msleep(20);
++
++	ret = apple_mt_boot(mt, fw);
++	if (ret)
++		apple_mt_power_off(mt);
++
++	return ret;
++}
++
++/*
++ * After running its firmware, the chip ignores the bootloader on the first
++ * power cycle and answers on the second, so try twice. A cold chip answers
++ * at once. Back to back the second try fails too: it worked after a rebind,
++ * which waits and starts the Acorn again, so do both.
++ */
++static int apple_mt_start(struct apple_mt *mt)
++{
++	const struct firmware *fw;
++	int ret;
++
++	ret = request_firmware(&fw, mt->fw_name, mt->dev);
++	if (ret)
++		return ret;
++
++	ret = apple_mt_start_once(mt, fw);
++	if (ret) {
++		msleep(200);
++		ret = acorn_start(mt);
++		if (!ret)
++			ret = apple_mt_start_once(mt, fw);
++	}
++	release_firmware(fw);
++
++	return ret;
++}
++
++static void apple_mt_stop(void *data)
++{
++	apple_mt_power_off(data);
++}
++
++static void apple_mt_put_pmu(void *pmu)
++{
++	i2c_put_adapter(pmu);
++}
++
++/* Lift every finger, so nothing stays pressed across a power cycle. */
++static void apple_mt_release(struct apple_mt *mt)
++{
++	int i;
++
++	for (i = 0; i < MT_MAX_FINGERS; i++) {
++		input_mt_slot(mt->input, i);
++		input_mt_report_slot_inactive(mt->input);
++	}
++	input_mt_sync_frame(mt->input);
++	input_sync(mt->input);
++}
++
++/*
++ * The boot script takes seconds, so resume returns at once and touch comes
++ * back from a work item. The interrupt stays off until then.
++ */
++static void apple_mt_resume_work(struct work_struct *work)
++{
++	struct apple_mt *mt = container_of(work, struct apple_mt, resume_work);
++	int ret;
++
++	ret = apple_mt_start(mt);
++	if (ret) {
++		dev_err(mt->dev, "power on after resume failed: %d\n", ret);
++		return;
++	}
++	mt->running = true;
++	enable_irq(mt->spi->irq);
++}
++
++static int apple_mt_suspend(struct device *dev)
++{
++	struct apple_mt *mt = dev_get_drvdata(dev);
++
++	cancel_work_sync(&mt->resume_work);
++	if (!mt->running)
++		return 0;
++
++	disable_irq(mt->spi->irq);
++	mt->running = false;
++	apple_mt_release(mt);
++	apple_mt_power_off(mt);
++
++	return 0;
++}
++
++static int apple_mt_resume(struct device *dev)
++{
++	struct apple_mt *mt = dev_get_drvdata(dev);
++
++	schedule_work(&mt->resume_work);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(apple_mt_pm, apple_mt_suspend, apple_mt_resume);
++
++static void apple_mt_cancel(void *work)
++{
++	cancel_work_sync(work);
++}
++
 +static int apple_mt_probe(struct spi_device *spi)
 +{
 +	struct device *dev = &spi->dev;
 +	struct device_node *np;
 +	struct apple_mt *mt;
-+	const struct firmware *fw = NULL;
-+	const char *fw_name;
 +	u32 addr;
 +	int ret;
 +
@@ -760,6 +882,8 @@ index 000000000..778fa2947
 +
 +	mt->dev = dev;
 +	mt->spi = spi;
++	INIT_WORK(&mt->resume_work, apple_mt_resume_work);
++	spi_set_drvdata(spi, mt);
 +	mt->tx = devm_kzalloc(dev, 2 * HBPP_LEN, GFP_KERNEL);
 +	mt->rx = devm_kzalloc(dev, HBPP_LEN, GFP_KERNEL);
 +	mt->htx = devm_kzalloc(dev, HIDSPI_XFER, GFP_KERNEL);
@@ -797,7 +921,7 @@ index 000000000..778fa2947
 +		return ret;
 +	mt->pmu_addr = addr;
 +
-+	ret = device_property_read_string(dev, "firmware-name", &fw_name);
++	ret = device_property_read_string(dev, "firmware-name", &mt->fw_name);
 +	if (ret)
 +		return ret;
 +
@@ -808,33 +932,33 @@ index 000000000..778fa2947
 +	of_node_put(np);
 +	if (!mt->pmu)
 +		return -EPROBE_DEFER;
++	ret = devm_add_action_or_reset(dev, apple_mt_put_pmu, mt->pmu);
++	if (ret)
++		return ret;
 +
 +	ret = acorn_start(mt);
 +	if (!ret)
-+		ret = apple_mt_power_on(mt);
-+	if (!ret) {
-+		gpiod_set_value_cansleep(mt->reset, 0);
-+		/* The chip pulls its interrupt line within a millisecond. */
-+		msleep(20);
-+		ret = request_firmware(&fw, fw_name, dev);
-+	}
-+	if (!ret)
-+		ret = apple_mt_boot(mt, fw);
-+	release_firmware(fw);
-+	if (!ret)
-+		ret = apple_mt_input(mt);
-+	if (!ret)
-+		ret = devm_request_threaded_irq(dev, spi->irq, NULL, apple_mt_irq,
-+						IRQF_ONESHOT, "apple-mt", mt);
-+	if (ret) {
-+		dev_err(dev, "bring-up failed: %d\n", ret);
-+		apple_mt_power_off(mt);
-+		goto put_pmu;
-+	}
++		ret = apple_mt_start(mt);
++	if (ret)
++		return dev_err_probe(dev, ret, "bring-up failed\n");
 +
-+put_pmu:
-+	i2c_put_adapter(mt->pmu);
-+	return ret;
++	/* Undone in reverse: interrupt, work, input, then power. */
++	ret = devm_add_action_or_reset(dev, apple_mt_stop, mt);
++	if (ret)
++		return ret;
++
++	ret = apple_mt_input(mt);
++	if (ret)
++		return ret;
++
++	ret = devm_add_action_or_reset(dev, apple_mt_cancel, &mt->resume_work);
++	if (ret)
++		return ret;
++
++	mt->running = true;
++
++	return devm_request_threaded_irq(dev, spi->irq, NULL, apple_mt_irq,
++					 IRQF_ONESHOT, "apple-mt", mt);
 +}
 +
 +static const struct of_device_id apple_mt_of_match[] = {
@@ -853,6 +977,7 @@ index 000000000..778fa2947
 +	.driver = {
 +		.name = "apple-mt-spi",
 +		.of_match_table = apple_mt_of_match,
++		.pm = pm_sleep_ptr(&apple_mt_pm),
 +	},
 +	.id_table = apple_mt_spi_ids,
 +	.probe = apple_mt_probe,

@@ -86,6 +86,18 @@ Touches are type 0x10, report 0x44: finger count at byte 16, 30 byte records
 from 24. State 3 is start, 4 is move. Positions in 1/100 mm, 6890 by 14910, y
 inverted.
 
+## Power off
+
+Suspend and unbind undo the power up: reset, clock off, analog rails off,
+pulldown on. Resume powers up and replays the firmware from a work item, so
+touch is back about 3 s after the screen.
+
+After running its firmware, the chip ignores the bootloader on the next power
+up (the first write gets `ack 0000`) and answers on the one after. Back to
+back that fails too; 200 ms and a fresh Acorn start in between work. The
+driver tries twice, so `boot script stopped at op 1` once in the log is
+normal.
+
 ## Left
 
-Power off on remove and suspend, the force sensor, calibration.
+The force sensor, calibration.

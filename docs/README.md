@@ -62,7 +62,8 @@ The user is `user`, password `147147`.
 | s2idle | :white_check_mark: |
 | USB gadget | :white_check_mark: |
 | Touch | :white_check_mark: |
-| Touch interrupt, power off, force sensor | :x: |
+| Touch power off on suspend and unbind | :white_check_mark: |
+| Touch force sensor | :x: |
 | cpufreq | :white_check_mark: |
 | Boost, cpuidle | :x: |
 | PCIe, wifi, Bluetooth | :white_check_mark: |
@@ -82,7 +83,7 @@ The user is `user`, password `147147`.
 1. cpufreq: pstate 1 and boost unused, coarse thermal control.
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
-4. Touch has no power off and no force sensor.
+4. Touch has no force sensor, and takes about 3 s to come back after resume.
 5. Bluetooth pairing is untested.
 6. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
