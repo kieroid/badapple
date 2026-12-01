@@ -164,6 +164,7 @@ $(IMAGE): FORCE
 	    --enable CONFIG_SOUND --enable CONFIG_SND --enable CONFIG_SND_SOC \
 	    --enable CONFIG_SND_SOC_APPLE_MCA --enable CONFIG_COMMON_CLK_APPLE_NCO \
 	    --enable CONFIG_I2C_CHARDEV \
+	    --enable CONFIG_IIO --enable CONFIG_BMP280 \
 	    --disable CONFIG_FW_LOADER_USER_HELPER \
 	    --enable CONFIG_DRM_APPLE_H11P \
 	    --enable CONFIG_INPUT_TOUCHSCREEN \

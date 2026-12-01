@@ -206,6 +206,20 @@
 	apple,mclk-out = <0 0 12000000>, <2 2 12000000>;
 };
 
+/* AOP I2C, driven from Linux while the AOP is stopped. */
+&aop_i2c0 {
+	status = "okay";
+};
+
+&aop_i2c1 {
+	status = "okay";
+
+	pressure@76 {
+		compatible = "bosch,bmp284";
+		reg = <0x76>;
+	};
+};
+
 /* The earpiece amp. */
 &i2c2 {
 	amp: amp@40 {

@@ -34,3 +34,35 @@ DARTs (`pmap_iommu_ioctl` 0x8028, 0x8027) and can lock their registers.
 
 `dart-aop` reads all zeros from the AP and the first write hard-hangs it, so
 the AOP cannot reach its DRAM segments yet.
+
+## Sensors without the AOP
+
+With the AOP stopped, Linux drives its two I2C masters itself. They are the
+same PA Semi block as the AP's, polled because their interrupts go to the AOP.
+
+| bus | master | power | parts |
+|---|---|---|---|
+| `aop_i2c0` | 0x24a854000 | `ps_aop_i2cm0` 0x84088 | 0x29 light, 0x33 unknown, 0x58 proximity |
+| `aop_i2c1` | 0x24a858000 | `ps_aop_i2cm1` 0x84090 | 0x0e compass, 0x40 bottom amp, 0x76 barometer |
+
+- Both masters sit under `ps_aop_31` (0x840b0), which the AOP firmware turns on
+  with them. Reading an AOP block while its domain is gated hangs the SoC.
+- The nodes are `aop-i2c@`, not `i2c@`: m1n1 disables every `i2c@` node that
+  is missing from `/arm-io`, and these live under the AOP in the ADT.
+- The bottom amp answers only with AOP GPIO 15 high.
+
+### Barometer
+
+Apple's BMP284 at 0x76, `linux-0023` (a `bmp284` variant of the `bmp280`
+driver). It mixes two Bosch generations:
+
+| what | where |
+|---|---|
+| ID | 0x80 = 0xe4, 0x81 = 0x28 (0xd0 reads 0) |
+| calibration | 22 bytes at 0x8c, BMP380 layout and maths |
+| control | BMP280: 0xf4 oversampling and mode, 0xf5 filter, 0xf3 status |
+| data | 0xf7 pressure, 0xfa temperature, 24-bit little endian like the BMP380 |
+
+The AOP firmware also writes 0xf2 = 1, 0xf1 = 1, 0xf0 = 0 and 0xef = 7; the
+readings are right without them. On the XR the barometer is on the AOP SPI
+bus instead.
