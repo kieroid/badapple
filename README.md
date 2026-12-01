@@ -1,8 +1,8 @@
 # Bad Apple
 
-Mainline Linux on the Apple A12 (T8020), tested on the iPhone XS Max.
-Tethered boot, root on the NVMe. Hardware notes and postmarketOS are in
-[docs](docs/README.md).
+Mainline Linux on the Apple A12 (T8020), tested on the iPhone XS Max. The
+iPhone XR boots too (`BOARD=n841`). Boots from DFU through a jig or a PC,
+with postmarketOS on the NVMe. Hardware notes are in [docs](docs/README.md).
 
 Written with help from an LLM, including the reverse engineering of Apple
 firmware, so this is not clean-room work. Human reviewed and tested on real
@@ -17,6 +17,9 @@ SecureROM, pwned by usbliter8
   -> m1n1, in place of a restore kernelcache
   -> Linux, 16K pages
 ```
+
+With the jig, a small m1n1 loads the newest `.bin` from a FAT partition on
+the NVMe instead, so no PC is needed.
 
 ## Dependencies
 
@@ -50,10 +53,14 @@ ticket for your phone.
 
 ## Run
 
-Put the phone in DFU on the jig and hold BOOTSEL for a second to run only the
-exploit. Move the cable to the PC and run `make boot`. The phone shows up as
-`05ac:4142` with telnet on `172.16.42.1`; `tools/tsh.py "cmd"` runs one
-command. The first USB attach often fails and retries, so give it a minute.
+From a PC: put the phone in DFU on the jig and hold BOOTSEL for a second to
+run only the exploit. Move the cable to the PC and run `make boot`.
+
+From the NVMe: see [postmarketOS](docs/README.md#postmarketos).
+
+Either way the phone shows up as `05ac:4142` with telnet on `172.16.42.1`.
+`tools/tsh.py "cmd"` runs one command. The first USB attach often fails and
+retries, so give it a minute.
 
 ## Status
 

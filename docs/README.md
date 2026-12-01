@@ -10,15 +10,15 @@ Registers, gotchas, and things that turned out wrong.
 | [nvme.md](nvme.md) | NVMe over ANS2 |
 | [smc.md](smc.md) | battery, buttons, poweroff |
 | [display.md](display.md) | display pipe, formats, color, brightness, notch |
-| [touch.md](touch.md) | touch controller, SPI, firmware |
-| [cpufreq.md](cpufreq.md) | DVFS, voltage, thermal |
+| [touch.md](touch.md) | touch controller, SPI, firmware, power off |
+| [cpufreq.md](cpufreq.md) | DVFS, voltage, thermal, cpuidle, power draw |
 | [wireless.md](wireless.md) | PCIe, wifi, Bluetooth |
 | [gpu.md](gpu.md) | GPU firmware, MMU, jobs, kernel driver |
 | [gpu-shaders.md](gpu-shaders.md) | compute, ISA, Mesa state, images |
 | [gpu-graphics.md](gpu-graphics.md) | graphics state, tilebuffer, tiling heap |
 | [gpu-vulkan.md](gpu-vulkan.md) | Honeykrisp, running the tests |
 | [audio.md](audio.md) | SIO, MCA, codec, earpiece amp |
-| [aop.md](aop.md) | always-on coprocessor, AOP I2C, barometer, compass, light sensor |
+| [aop.md](aop.md) | always-on coprocessor, barometer, compass, light sensor, IMU |
 | [modem.md](modem.md) | XMM7560 baseband, flashless boot, runtime crash |
 | [debugging.md](debugging.md) | tips and corrections |
 
@@ -32,6 +32,9 @@ make rootfs && tools/pmos/build.sh plasma
 make bootbin BOOTARGS="earlycon console=tty0 ignore_loglevel cma=64M hl_rd=nvme"
 ```
 
+`hl_rd=nvme` hands over to pmOS. Without it the phone stops in the ramdisk
+shell.
+
 Boot the plain ramdisk with `make boot`, serve the repo with
 `python3 -m http.server 8003 --bind 172.16.42.2`, then:
 
@@ -39,7 +42,9 @@ Boot the plain ramdisk with `make boot`, serve the repo with
 tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | sh"
 ```
 
-This erases `nvme0n1p2` and puts `boot.bin` on the FAT partition. Then tap
+This erases `nvme0n1p2` and puts `boot.bin` on the FAT partition. To update
+the kernel, copy a new `build/iboot/boot.bin` there. m1n1 boots the newest
+`.bin` by date, so give a backup copy an older one. Then tap
 BOOTSEL on the jig to boot pmOS with no PC, or from a PC run
 `tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4` after the
 exploit. Hold volume down at boot for a menu of the `.bin` files: volume
@@ -49,7 +54,9 @@ The user is `user`, password `147147`.
 
 ## Status
 
-| Feature | iPhone XS Max (D331p) |
+XS Max unless it says XR.
+
+| Feature | State |
 |---|---|
 | Boot, console, NVMe boot with a menu | :white_check_mark: |
 | Display, XRGB8888, brightness | :white_check_mark: |
@@ -61,11 +68,9 @@ The user is `user`, password `147147`.
 | Die temperature, thermal zones | :white_check_mark: |
 | s2idle | :white_check_mark: |
 | USB gadget | :white_check_mark: |
-| Touch | :white_check_mark: |
-| Touch power off on suspend and unbind | :white_check_mark: |
+| Touch, power off on suspend | :white_check_mark: |
 | Touch force sensor | :x: |
-| cpufreq | :white_check_mark: |
-| cpuidle (core power down) | :white_check_mark: |
+| cpufreq, cpuidle | :white_check_mark: |
 | Boost | :x: |
 | PCIe, wifi, Bluetooth | :white_check_mark: |
 | GPU compute, OpenCL through Rusticl | :white_check_mark: |
