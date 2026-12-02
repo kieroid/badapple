@@ -32,7 +32,10 @@ everywhere on this SoC.
 
 ## First attach
 
-The host often resets twice and never assigns an address. Replugging fixes
-it, so the gadget toggles `DCTL_SFTDISCON` every 3 s, up to 10 times, until
-it has one. Move the cable before iBSS runs, do not poll the gadget, and note
-that anything busy in m1n1 looks like broken USB.
+The host often resets twice and never assigns an address (`error -71`).
+Replugging fixes it, and so does the UDC's `soft_connect`, which also power
+cycles the PHY; toggling `DCTL_SFTDISCON` alone does not. So until the gadget
+is configured it restarts the controller every 3 s, then every 15 s after 10
+tries, without giving up, so a cable moved late still works. A bus reset
+while it is idle starts the quick tries again. Do not poll the gadget, and
+note that anything busy in m1n1 looks like broken USB.
