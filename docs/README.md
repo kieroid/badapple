@@ -44,8 +44,8 @@ tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | sh"
 
 This erases `nvme0n1p2` and puts `boot.bin` on the FAT partition. To update
 the kernel, copy a new `build/iboot/boot.bin` there. m1n1 boots the newest
-`.bin` by date, so give a backup copy an older one. Then tap
-BOOTSEL on the jig to boot pmOS with no PC, or from a PC run
+`.bin` by date, so give a backup copy an older one. Then pick Boot
+on the jig and press RESET to boot pmOS with no PC, or from a PC run
 `tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4` after the
 exploit. Hold volume down at boot for a menu of the `.bin` files: volume
 buttons move, the side button boots.

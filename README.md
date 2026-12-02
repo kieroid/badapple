@@ -32,7 +32,7 @@ the NVMe instead, so no PC is needed.
 | `git`, `curl`, `unzip` | `make deps`, `make initramfs` |
 | `ipsw` | the IPSW and img4 |
 | `irecovery` | recovery mode |
-| [germin8](https://forgejo.toe.quest/kiki/germin8) on a Pico 2 W | pwned DFU, booting without a PC |
+| [germin8](https://forgejo.toe.quest/kiki/germin8) on a Waveshare RP2350-USB-A | pwned DFU, booting without a PC |
 
 And an iPhone11,6 IPSW.
 

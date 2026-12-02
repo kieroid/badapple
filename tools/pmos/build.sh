@@ -9,8 +9,9 @@ UI=${1:-plasma}
 case $UI in
 plasma)
 	PMB_UI=plasma-mobile
-	# a terminal, a file manager and a browser for WebGL, not the full app set
-	INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle" ;;
+	# a terminal, a file manager and a browser for WebGL, not the full app set;
+	# polkit-elogind-libs, or polkit asks for admin to suspend
+	INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,polkit-elogind-libs" ;;
 phosh)
 	PMB_UI=phosh
 	INSTALL_ARGS= ;;
