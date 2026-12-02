@@ -1,9 +1,10 @@
 # Audio
 
-The earpiece and bottom speaker play the same mono stream at 48 kHz, through
-PulseAudio or `aplay -D hw:0,0`, and the bottom microphone records. Volume is
-PulseAudio's software volume. The codec runs from boot, the amps only while a
-stream is open. Patches `linux-0015` to `linux-0017`.
+Stereo at 48 kHz, left on the earpiece and right on the bottom speaker, as
+iOS does in landscape, through PulseAudio or `aplay -D hw:0,0 -c 2`. The
+bottom microphone records mono. "Speaker Playback Volume" sets both amps. The
+codec runs from boot, the amps only while a stream is open. Patches
+`linux-0015` to `linux-0017`.
 
 | piece | where |
 |---|---|
@@ -67,19 +68,30 @@ read bytes or words, `b5`/`b2` write, status polls until `(st & 0x50) ==
 | 0x10001 | CLP control: bit 5 DSP reset, bits 1:0 mode (1 load, 2 ready) |
 | 0x2001a | CLP state |
 
-Pin 0 is the codec's ASP3. ASP1 is a separate bus from the codec to the
-earpiece amp, ASP2 one to the bottom amp. iOS plays in MCA slots 12 and 13,
-which land on ASP3 RX ch 8 and 9. The driver routes ASP3 RX ch 8 straight to
-ASP1 and ASP2 TX ch 0 (0x320000 and 0x32000a = 0x3a), at bit 16 where both
-amps listen.
+Pin 0 is the codec's ASP3. ASP1 is a separate bus from the codec to both
+amps: the earpiece amp reads bit 16, the bottom amp bit 0. The bottom amp
+takes its bit clock from ASP2, which carries no data. iOS plays in MCA slots
+12 and 13, which land on ASP3 RX ch 8 and 9. The driver routes ch 8 to ASP1 TX
+ch 0 at bit 16 (0x320000 = 0x3a) and ch 9 to ASP1 TX ch 1 at bit 0 (0x320001
+= 0x3b). A TX source write only takes effect when its channel is enabled
+after it.
 
 MCA's slot 12 starts at the codec's bit 191, one before 16 x 12, for ASP3 RX
 and TX. At 192 playback is one bit off: 6 dB hot, and samples above half
 scale wrap. A loopback shows it: ASP3 TX ch 0 from ASP3 RX ch 8 (0x320014 =
 0x3a) records a 1000 amplitude tone as 2000 at 192, 1000 at 191.
 
+With two channels, left and right swapped on about one stream in six. SIO
+starts its DMA late, and the serializer could start on an empty FIFO, putting
+the first sample in slot 13. mca.c now does what iOS's `fifoZeroFill` does:
+before TX starts it fills the DMA adapter's FIFO (+0xc, level at +0x8) with
+zeros, whole frames only. A stopped stream leaves whole frames in the FIFO,
+which stay. Playing them out first with the serializer alone made every later
+stream swap.
+
 The bottom microphone (imic, AIN1) goes through ADC1 to ASP3 TX ch 0 at slot
-12 while a capture stream is open.
+12 while a capture stream is open. Its gain is not in the ADC blocks at
+0x120000 to 0x150000, 0x230000 or 0x470000: none of those moved the level.
 
 iOS instead routes the earpiece through the codec's speaker protection (CLP):
 `routing-source_clp_asp_tx` is `59 58 1e 1f ...`, so the amp's slot (bit 16,
@@ -99,6 +111,10 @@ Both are CS35L27 rev B0 with the same setup. The bottom one sits on the AOP's
 I2C, which Linux drives while the AOP is stopped, and has no MCLK from the AP:
 its PLL runs from ASP2's BCLK (REFCLK 0x3000 = `0x650`). iOS's AOP firmware
 drives it as amp "btm ".
+
+Volume is 0x5000 bits 10:0, signed, in 0.125 dB steps (iOS writes 0x7fd,
+-0.375 dB); 0x760 measured 21 dB down. The ALSA control sets both amps in
+0.5 dB steps from -64 dB.
 
 CS35L41-style registers from iOS `AppleCS35L27Amp`: block enables 0x2008,
 REFCLK 0x3000 (`0x655`, MCLK at 12 MHz), router 0x7000 (8 is ASP RX1), ASP RX

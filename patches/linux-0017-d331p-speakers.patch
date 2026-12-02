@@ -10,18 +10,19 @@ index 252ba5fc1..057b1d531 100644
 +obj-$(CONFIG_SND_SOC_APPLE_MCA)	+= snd-soc-d331p.o
 diff --git a/sound/soc/apple/d331p.c b/sound/soc/apple/d331p.c
 new file mode 100644
-index 000000000..66a41657c
+index 000000000..a2f663590
 --- /dev/null
 +++ b/sound/soc/apple/d331p.c
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,549 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
 + * Machine driver for the iPhone XS Max (D331p) speakers
 + *
 + * One front end, MCA cluster 2, on MCA port 0, which the ADT routes as "tx.4"
 + * to "pin0", the bus of the CS42L75 codec's ASP3. The codec passes ASP3 RX
-+ * slot 12 to its ASP1, where the earpiece CS35L27 amp listens, and to its
-+ * ASP2, where the bottom speaker's CS35L27 listens. Neither chip has a
++ * slots 12 and 13 to its ASP1, where both CS35L27 amps listen: the earpiece
++ * at bit 16, the bottom speaker at bit 0. The bottom amp takes its bit clock
++ * from the codec's ASP2. Neither chip has a
 + * driver yet, so this one sets them up at probe with iOS's register values.
 + * The codec then runs all the time, as the bus clock master; the amps are on
 + * while a stream is open.
@@ -40,6 +41,7 @@ index 000000000..66a41657c
 +#include <linux/spi/spi.h>
 +#include <linux/unaligned.h>
 +#include <sound/soc.h>
++#include <sound/tlv.h>
 +
 +/*
 + * Asahi's macaudio format, except that the cs42l75 codec's ASP1 drives BCLK
@@ -61,14 +63,15 @@ index 000000000..66a41657c
 + * The codec's ASP frames (iOS default 0xf9 + 1) are 250 BCLKs at 12 MHz, with
 + * 16 bit slots from their start. MCA's slot 12 starts at the codec's bit
 + * 191, not 192: with 192 both directions are one bit off, playback 6 dB hot
-+ * and wrapping above half scale, capture without its sign bit. iOS plays
-+ * stereo in slots 12 and 13; here slot 12 goes to both speakers, mono. Bring-up:
++ * and wrapping above half scale, capture without its sign bit. Stereo, as
++ * on iOS: left in slot 12 to the earpiece, right in slot 13 to the bottom
++ * speaker. Bring-up:
 + * slots and tx_mask pick the layout per stream, so it can change without
 + * reloading the card.
 + */
 +static int slots = 15;
 +module_param(slots, int, 0644);
-+static uint tx_mask = 0x1000;
++static uint tx_mask = 0x3000;
 +module_param(tx_mask, uint, 0644);
 +static uint rx_mask = 0x1000;
 +module_param(rx_mask, uint, 0644);
@@ -88,6 +91,7 @@ index 000000000..66a41657c
 +
 +struct d331p {
 +	struct regmap *amp[2];	/* earpiece, bottom speaker */
++	int vol;		/* "Speaker Playback Volume" */
 +	struct spi_device *codec;
 +	u8 *tx, *rx;		/* SPI buffers, under lock */
 +	struct mutex lock;
@@ -201,6 +205,45 @@ index 000000000..66a41657c
 +	},
 +};
 +
++/*
++ * Both amps' digital volume, 0x5000 bits 10:0: signed, 0.125 dB steps (iOS
++ * writes 0x7fd, -0.375 dB). Here 0.5 dB steps from -64 dB, 0 muted (0x400).
++ */
++static int d331p_vol_get(struct snd_kcontrol *kc, struct snd_ctl_elem_value *uc)
++{
++	struct d331p *d = snd_soc_card_get_drvdata(snd_kcontrol_chip(kc));
++
++	uc->value.integer.value[0] = d->vol;
++	return 0;
++}
++
++static int d331p_vol_put(struct snd_kcontrol *kc, struct snd_ctl_elem_value *uc)
++{
++	struct d331p *d = snd_soc_card_get_drvdata(snd_kcontrol_chip(kc));
++	long v = uc->value.integer.value[0];
++	unsigned int reg;
++	int ret = 0;
++
++	if (v < 0 || v > 128)
++		return -EINVAL;
++	if (v == d->vol)
++		return 0;
++	reg = v ? ((v - 128) * 4) & 0x7ff : 0x400;
++	for (int i = 0; i < ARRAY_SIZE(d->amp) && d->amp[i] && !ret; i++)
++		ret = regmap_update_bits(d->amp[i], 0x5000, 0x7ff, reg);
++	if (ret)
++		return ret;
++	d->vol = v;
++	return 1;
++}
++
++static const DECLARE_TLV_DB_SCALE(d331p_vol_tlv, -6400, 50, 1);
++
++static const struct snd_kcontrol_new d331p_controls[] = {
++	SOC_SINGLE_EXT_TLV("Speaker Playback Volume", SND_SOC_NOPM, 0, 128, 0,
++			   d331p_vol_get, d331p_vol_put, d331p_vol_tlv),
++};
++
 +static const struct snd_soc_dapm_route d331p_routes[] = {
 +	{ "I2S0 TX", NULL, "PCM2 TX" },
 +	{ "PCM2 RX", NULL, "I2S0 RX" },
@@ -273,22 +316,25 @@ index 000000000..66a41657c
 +	{ 0x10000, 0x1e },	/* PDN_ALL off, PCM bus on */
 +	{ 0x20005, 0x38 },	/* ASP1, the amp bus: master, 250 bit frame */
 +	{ 0x20006, 0x82 },
-+	{ 0x2000b, 0x38 },	/* ASP2, the bottom amp's bus: the same */
++	{ 0x2000b, 0x38 },	/* ASP2, the bottom amp's BCLK: the same */
 +	{ 0x2000c, 0x82 },
 +	{ 0x20011, 0x38 },	/* ASP3, the AP bus: the same */
 +	{ 0x20012, 0x82 },
-+	{ 0x410014, 4 },	/* ASP1 to ASP3 data pins */
++	{ 0x410014, 4 },	/* ASP1 to ASP3 data pins; ASP2 carries no data */
 +	{ 0x420014, 4 },
 +	{ 0x430014, 4 },
 +	{ 0x10009, 0x3f },
 +	{ 0x460008, 191 },	/* ASP3 RX ch8 at slot 12, 16 bit */
 +	{ 0x460012, 5 },
++	{ 0x460009, 207 },	/* ASP3 RX ch9 at slot 13 */
++	{ 0x460013, 5 },
++	/* A TX source only takes effect when its channel is enabled after it. */
++	{ 0x320000, 0x3a },	/* ASP1 TX ch0 source: ASP3 RX ch8 */
 +	{ 0x410000, 16 },	/* ASP1 TX ch0 at bit 16, the amp's slot */
 +	{ 0x41000a, 5 },
-+	{ 0x320000, 0x3a },	/* ASP1 TX ch0 source: ASP3 RX ch8 */
-+	{ 0x420000, 16 },	/* ASP2 TX ch0 the same, for the bottom amp */
-+	{ 0x42000a, 5 },
-+	{ 0x32000a, 0x3a },
++	{ 0x320001, 0x3b },	/* ASP1 TX ch1 source: ASP3 RX ch9 */
++	{ 0x410001, 0 },	/* ASP1 TX ch1 at bit 0, the bottom amp's slot */
++	{ 0x41000b, 5 },
 +};
 +
 +struct d331p_amp_reg {
@@ -298,11 +344,14 @@ index 000000000..66a41657c
 +/*
 + * iOS _configureAllAmps for the earpiece, minus its PAC firmware. GLOBAL_EN
 + * (0x2000) follows the stream, see d331p_fe_startup. The bottom amp takes the
-+ * same, except that its PLL runs from ASP2's BCLK: it has no MCLK from the AP.
++ * same, except that its PLL runs from ASP2's BCLK, as it has no MCLK from the
++ * AP, and it reads ASP1 at bit 0. iOS names those slots bspm and tspm.
 + */
-+static const u32 d331p_amp_refclk[] = {
-+	0x655,		/* earpiece: PLL from MCLK, 12 MHz */
-+	0x650,		/* bottom: PLL from BCLK, 12 MHz */
++static const struct {
++	u32 refclk, slot;
++} d331p_amp_cfg[] = {
++	{ 0x655, 0x10 },	/* earpiece: PLL from MCLK, 12 MHz; RX1 at bit 16 */
++	{ 0x650, 0 },		/* bottom: PLL from BCLK, 12 MHz; RX1 at bit 0 */
 +};
 +
 +static const struct d331p_amp_reg d331p_amp_regs[] = {
@@ -312,12 +361,11 @@ index 000000000..66a41657c
 +	{ 0x4404, 0x20000, 0x20000 },	/* noise gate */
 +	{ 0x1c08, ~0U, 0 },		/* PDM port off */
 +	{ 0x5c00, ~0U, 0 },		/* PCM input */
-+	{ 0x5000, 0x1177ff, 0x1007fd },
++	{ 0x5000, 0x1177ff, 0x100000 },	/* volume 0 dB, see d331p_vol_put */
 +	{ 0x5800, 0x1f1f, 0x030f },	/* gain */
 +	{ 0x7208, 0x751, 0x440 },	/* ASP format */
 +	{ 0x720c, 3, 3 },
 +	{ 0x7258, 0x77, 0x22 },		/* RX 16 bit */
-+	{ 0x7230, ~0U, 0x10 },		/* RX1 at bit 16 */
 +	{ 0x7200, ~0U, 0x10000 },	/* RX1 on */
 +	{ 0x7000, ~0U, 8 },		/* DAC from RX1 */
 +	{ 0x5c04, ~0U, 0 },		/* unmute */
@@ -353,7 +401,9 @@ index 000000000..66a41657c
 +	if (!ret && id != 0x35a270)
 +		ret = -ENODEV;
 +	if (!ret)
-+		ret = regmap_write(map, 0x3000, d331p_amp_refclk[idx]);
++		ret = regmap_write(map, 0x3000, d331p_amp_cfg[idx].refclk);
++	if (!ret)
++		ret = regmap_write(map, 0x7230, d331p_amp_cfg[idx].slot);
 +	for (i = 0; i < ARRAY_SIZE(d331p_amp_regs) && !ret; i++)
 +		ret = regmap_write_bits(map, d331p_amp_regs[i].reg,
 +					d331p_amp_regs[i].mask, d331p_amp_regs[i].val);
@@ -453,6 +503,7 @@ index 000000000..66a41657c
 +	if (!card || !d)
 +		return -ENOMEM;
 +	mutex_init(&d->lock);
++	d->vol = 128;
 +
 +	mca = of_parse_phandle(dev->of_node, "apple,mca", 0);
 +	if (!mca)
@@ -488,6 +539,8 @@ index 000000000..66a41657c
 +	card->num_links = ARRAY_SIZE(d331p_links);
 +	card->dapm_routes = d331p_routes;
 +	card->num_dapm_routes = ARRAY_SIZE(d331p_routes);
++	card->controls = d331p_controls;
++	card->num_controls = ARRAY_SIZE(d331p_controls);
 +
 +	return devm_snd_soc_register_card(dev, card);
 +}

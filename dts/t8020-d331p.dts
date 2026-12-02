@@ -83,7 +83,8 @@
 
 	/*
 	 * The speakers: MCA cluster 2 into the codec's ASP3 on pin0, the codec
-	 * on to the earpiece amp (ASP1) and the bottom amp (ASP2). The machine
+	 * on to both amps on its ASP1, left to the earpiece, right to the
+	 * bottom speaker, whose bit clock is ASP2's. The machine
 	 * driver sets up all three chips. Resets: AOP GPIO 20 (codec
 	 * function-reset), AP GPIO 136 (earpiece amp), AOP GPIO 15 (bottom amp).
 	 */

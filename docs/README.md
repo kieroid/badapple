@@ -95,8 +95,8 @@ XS Max unless it says XR.
 6. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.
-7. Both speakers play the same mono stream, with software volume only. See
-   [audio.md](audio.md).
+7. Stereo puts left on the earpiece and right on the bottom speaker. Mic gain
+   is unknown, so the mic is quiet. See [audio.md](audio.md).
 8. The AOP firmware loads, but the AP cannot reach its DART yet. See
    [aop.md](aop.md).
 9. The accelerometer and gyro on the AOP SPI bus do not answer yet, so there
