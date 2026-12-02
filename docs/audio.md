@@ -1,8 +1,9 @@
 # Audio
 
-The earpiece plays, mono at 48 kHz, through PulseAudio or `aplay -D hw:0,0`.
-Volume is PulseAudio's software volume. The codec runs from boot, the amp
-only while a stream is open. Patches `linux-0015` to `linux-0017`.
+The earpiece and bottom speaker play the same mono stream at 48 kHz, through
+PulseAudio or `aplay -D hw:0,0`, and the bottom microphone records. Volume is
+PulseAudio's software volume. The codec runs from boot, the amps only while a
+stream is open. Patches `linux-0015` to `linux-0017`.
 
 | piece | where |
 |---|---|
@@ -11,7 +12,7 @@ only while a stream is open. Patches `linux-0015` to `linux-0017`.
 | NCO | 0x23b044000, 5 channels |
 | codec cs42l75 | spi3, reset AOP GPIO 20 |
 | earpiece amp cs35l27 | i2c2 at 0x40, reset GPIO 136 |
-| bottom speaker | behind the AOP |
+| bottom speaker amp cs35l27 | AOP i2cm1 at 0x40, reset AOP GPIO 15 |
 
 ## SIO
 
@@ -66,10 +67,19 @@ read bytes or words, `b5`/`b2` write, status polls until `(st & 0x50) ==
 | 0x10001 | CLP control: bit 5 DSP reset, bits 1:0 mode (1 load, 2 ready) |
 | 0x2001a | CLP state |
 
-Pin 0 is the codec's ASP3. ASP1 is a separate bus from the codec to the amps.
-iOS plays in MCA slots 12 and 13, which land on ASP3 RX ch 8 and 9 (slot
-times 16 bits). The driver routes ASP3 RX ch 8 straight to ASP1 TX ch 0
-(0x320000 = 0x3a), at bit 16 where the amp listens.
+Pin 0 is the codec's ASP3. ASP1 is a separate bus from the codec to the
+earpiece amp, ASP2 one to the bottom amp. iOS plays in MCA slots 12 and 13,
+which land on ASP3 RX ch 8 and 9. The driver routes ASP3 RX ch 8 straight to
+ASP1 and ASP2 TX ch 0 (0x320000 and 0x32000a = 0x3a), at bit 16 where both
+amps listen.
+
+MCA's slot 12 starts at the codec's bit 191, one before 16 x 12, for ASP3 RX
+and TX. At 192 playback is one bit off: 6 dB hot, and samples above half
+scale wrap. A loopback shows it: ASP3 TX ch 0 from ASP3 RX ch 8 (0x320014 =
+0x3a) records a 1000 amplitude tone as 2000 at 192, 1000 at 191.
+
+The bottom microphone (imic, AIN1) goes through ADC1 to ASP3 TX ch 0 at slot
+12 while a capture stream is open.
 
 iOS instead routes the earpiece through the codec's speaker protection (CLP):
 `routing-source_clp_asp_tx` is `59 58 1e 1f ...`, so the amp's slot (bit 16,
@@ -83,7 +93,12 @@ without the AOP running: PS 0x23d284098 on (`0xf`), 0x23d240008 =
 = 4). Plain playback does not need it. Never read an AOP block while its
 power state is clock gated (0x244): that hangs the phone.
 
-## Amp
+## Amps
+
+Both are CS35L27 rev B0 with the same setup. The bottom one sits on the AOP's
+I2C, which Linux drives while the AOP is stopped, and has no MCLK from the AP:
+its PLL runs from ASP2's BCLK (REFCLK 0x3000 = `0x650`). iOS's AOP firmware
+drives it as amp "btm ".
 
 CS35L41-style registers from iOS `AppleCS35L27Amp`: block enables 0x2008,
 REFCLK 0x3000 (`0x655`, MCLK at 12 MHz), router 0x7000 (8 is ASP RX1), ASP RX

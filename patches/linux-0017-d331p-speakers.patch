@@ -10,19 +10,20 @@ index 252ba5fc1..057b1d531 100644
 +obj-$(CONFIG_SND_SOC_APPLE_MCA)	+= snd-soc-d331p.o
 diff --git a/sound/soc/apple/d331p.c b/sound/soc/apple/d331p.c
 new file mode 100644
-index 000000000..c049acf4a
+index 000000000..66a41657c
 --- /dev/null
 +++ b/sound/soc/apple/d331p.c
-@@ -0,0 +1,408 @@
+@@ -0,0 +1,496 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
-+ * Machine driver for the iPhone XS Max (D331p) earpiece speaker
++ * Machine driver for the iPhone XS Max (D331p) speakers
 + *
 + * One front end, MCA cluster 2, on MCA port 0, which the ADT routes as "tx.4"
 + * to "pin0", the bus of the CS42L75 codec's ASP3. The codec passes ASP3 RX
-+ * slot 12 to its ASP1, where the CS35L27 amp listens. Neither chip has a
-+ * driver yet, so this one sets both up at probe with iOS's register values.
-+ * The codec then runs all the time, as the bus clock master; the amp is on
++ * slot 12 to its ASP1, where the earpiece CS35L27 amp listens, and to its
++ * ASP2, where the bottom speaker's CS35L27 listens. Neither chip has a
++ * driver yet, so this one sets them up at probe with iOS's register values.
++ * The codec then runs all the time, as the bus clock master; the amps are on
 + * while a stream is open.
 + *
 + * Copyright (c) 2026 kiki <kieran@lavato.net>
@@ -58,8 +59,10 @@ index 000000000..c049acf4a
 +
 +/*
 + * The codec's ASP frames (iOS default 0xf9 + 1) are 250 BCLKs at 12 MHz, with
-+ * 16 bit slots from their start. iOS plays stereo in slots 12 and 13, but
-+ * only slot 12 reaches the earpiece, so the stream is mono there. Bring-up:
++ * 16 bit slots from their start. MCA's slot 12 starts at the codec's bit
++ * 191, not 192: with 192 both directions are one bit off, playback 6 dB hot
++ * and wrapping above half scale, capture without its sign bit. iOS plays
++ * stereo in slots 12 and 13; here slot 12 goes to both speakers, mono. Bring-up:
 + * slots and tx_mask pick the layout per stream, so it can change without
 + * reloading the card.
 + */
@@ -83,27 +86,93 @@ index 000000000..c049acf4a
 +	return snd_soc_dai_set_bclk_ratio(cpu, 250);
 +}
 +
++struct d331p {
++	struct regmap *amp[2];	/* earpiece, bottom speaker */
++	struct spi_device *codec;
++	u8 *tx, *rx;		/* SPI buffers, under lock */
++	struct mutex lock;
++};
++
++static int d331p_codec_write(struct spi_device *spi, u8 *tx, u8 *rx,
++			     u32 reg, u32 val, bool word);
++
++/* Byte writes, with a pause when the value is ~0 (micbias settling). */
++static int d331p_codec_seq(struct d331p *d, const u32 (*regs)[2], int n)
++{
++	int ret = 0, i;
++
++	mutex_lock(&d->lock);
++	for (i = 0; i < n && !ret; i++) {
++		if (regs[i][0] == ~0U)
++			msleep(regs[i][1]);
++		else
++			ret = d331p_codec_write(d->codec, d->tx, d->rx,
++						regs[i][0], regs[i][1], false);
++	}
++	mutex_unlock(&d->lock);
++	return ret;
++}
++
 +/*
-+ * The codec clocks the bus at 48 kHz whatever the stream asks for. Also the
-+ * amp's GLOBAL_EN; card drvdata is its regmap.
++ * imic (AIN1) through ADC1 to codec ASP3 TX ch0 at slot 12, which comes back
++ * on pin0 into the capture stream (iOS records on ASP2/pin4 instead).
++ * ponytail: 0x10003 reset value assumed 0x3f (all ADCs down); read it back
++ * if another ADC is ever used.
++ */
++static const u32 d331p_mic_on[][2] = {
++	{ 0x1000a, 0x02 },	/* micbias 1 at the ADT level */
++	{ ~0U, 20 },		/* iOS waits 10..12 ms */
++	{ 0x10003, 0x3e },	/* ADC1 up */
++	{ 0x320014, 0x04 },	/* ASP3 TX ch0 source: ADC1 */
++	{ 0x430000, 191 },	/* ASP3 TX ch0 at slot 12 */
++	{ 0x43000a, 5 },	/* 16 bit, enabled */
++};
++
++static const u32 d331p_mic_off[][2] = {
++	{ 0x43000a, 0 },
++	{ 0x320014, 0 },
++	{ 0x10003, 0x3f },
++	{ 0x1000a, 0 },
++};
++
++/* GLOBAL_EN on every amp the DT has */
++static int d331p_amps_on(struct d331p *d, unsigned int on)
++{
++	int ret = 0;
++
++	for (int i = 0; i < ARRAY_SIZE(d->amp) && d->amp[i] && !ret; i++)
++		ret = regmap_write(d->amp[i], 0x2000, on);
++	return ret;
++}
++
++/*
++ * The codec clocks the bus at 48 kHz whatever the stream asks for. Playback
++ * turns the amp on (GLOBAL_EN), capture the microphone.
 + */
 +static int d331p_fe_startup(struct snd_pcm_substream *substream)
 +{
 +	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct d331p *d = snd_soc_card_get_drvdata(rtd->card);
 +	int ret;
 +
 +	ret = snd_pcm_hw_constraint_single(substream->runtime,
 +					   SNDRV_PCM_HW_PARAM_RATE, 48000);
 +	if (ret < 0)
 +		return ret;
-+	return regmap_write(snd_soc_card_get_drvdata(rtd->card), 0x2000, 1);
++	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
++		return d331p_codec_seq(d, d331p_mic_on, ARRAY_SIZE(d331p_mic_on));
++	return d331p_amps_on(d, 1);
 +}
 +
 +static void d331p_fe_shutdown(struct snd_pcm_substream *substream)
 +{
 +	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct d331p *d = snd_soc_card_get_drvdata(rtd->card);
 +
-+	regmap_write(snd_soc_card_get_drvdata(rtd->card), 0x2000, 0);
++	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE)
++		d331p_codec_seq(d, d331p_mic_off, ARRAY_SIZE(d331p_mic_off));
++	else
++		d331p_amps_on(d, 0);
 +}
 +
 +static const struct snd_soc_ops d331p_fe_ops = {
@@ -114,8 +183,8 @@ index 000000000..c049acf4a
 +
 +static struct snd_soc_dai_link d331p_links[] = {
 +	{
-+		.name = "Earpiece",
-+		.stream_name = "Earpiece",
++		.name = "Speakers",
++		.stream_name = "Speakers",
 +		.dynamic = 1,
 +		.dpcm_merged_rate = 1,
 +		.dpcm_merged_chan = 1,
@@ -125,7 +194,7 @@ index 000000000..c049acf4a
 +		SND_SOC_DAILINK_REG(fe),
 +	},
 +	{
-+		.name = "Earpiece amp",
++		.name = "Speaker amps",
 +		.no_pcm = 1,
 +		.dai_fmt = D331P_DAI_FMT,
 +		SND_SOC_DAILINK_REG(be),
@@ -204,16 +273,22 @@ index 000000000..c049acf4a
 +	{ 0x10000, 0x1e },	/* PDN_ALL off, PCM bus on */
 +	{ 0x20005, 0x38 },	/* ASP1, the amp bus: master, 250 bit frame */
 +	{ 0x20006, 0x82 },
++	{ 0x2000b, 0x38 },	/* ASP2, the bottom amp's bus: the same */
++	{ 0x2000c, 0x82 },
 +	{ 0x20011, 0x38 },	/* ASP3, the AP bus: the same */
 +	{ 0x20012, 0x82 },
-+	{ 0x410014, 4 },	/* ASP1 and ASP3 data pins */
++	{ 0x410014, 4 },	/* ASP1 to ASP3 data pins */
++	{ 0x420014, 4 },
 +	{ 0x430014, 4 },
-+	{ 0x10009, 0x33 },
-+	{ 0x460008, 192 },	/* ASP3 RX ch8 at bit 192 (slot 12), 16 bit */
++	{ 0x10009, 0x3f },
++	{ 0x460008, 191 },	/* ASP3 RX ch8 at slot 12, 16 bit */
 +	{ 0x460012, 5 },
 +	{ 0x410000, 16 },	/* ASP1 TX ch0 at bit 16, the amp's slot */
 +	{ 0x41000a, 5 },
 +	{ 0x320000, 0x3a },	/* ASP1 TX ch0 source: ASP3 RX ch8 */
++	{ 0x420000, 16 },	/* ASP2 TX ch0 the same, for the bottom amp */
++	{ 0x42000a, 5 },
++	{ 0x32000a, 0x3a },
 +};
 +
 +struct d331p_amp_reg {
@@ -222,10 +297,15 @@ index 000000000..c049acf4a
 +
 +/*
 + * iOS _configureAllAmps for the earpiece, minus its PAC firmware. GLOBAL_EN
-+ * (0x2000) follows the stream, see d331p_fe_startup.
++ * (0x2000) follows the stream, see d331p_fe_startup. The bottom amp takes the
++ * same, except that its PLL runs from ASP2's BCLK: it has no MCLK from the AP.
 + */
++static const u32 d331p_amp_refclk[] = {
++	0x655,		/* earpiece: PLL from MCLK, 12 MHz */
++	0x650,		/* bottom: PLL from BCLK, 12 MHz */
++};
++
 +static const struct d331p_amp_reg d331p_amp_regs[] = {
-+	{ 0x3000, ~0U, 0x655 },		/* PLL from MCLK, 12 MHz */
 +	{ 0x3004, 0x1f, 3 },		/* 48 kHz */
 +	{ 0x2008, ~0U, 0x53000d0d },	/* default power blocks + PCM path */
 +	{ 0x3800, 0x130, 0x110 },	/* boost, PCM mode */
@@ -249,9 +329,9 @@ index 000000000..c049acf4a
 +	.reg_stride = 4,
 +};
 +
-+static int d331p_reset(struct device *dev, const char *name)
++static int d331p_reset(struct device *dev, const char *name, int idx)
 +{
-+	struct gpio_desc *gpio = devm_gpiod_get(dev, name, GPIOD_OUT_HIGH);
++	struct gpio_desc *gpio = devm_gpiod_get_index(dev, name, idx, GPIOD_OUT_HIGH);
 +
 +	if (IS_ERR(gpio))
 +		return dev_err_probe(dev, PTR_ERR(gpio), "no %s gpio\n", name);
@@ -260,46 +340,52 @@ index 000000000..c049acf4a
 +	return 0;
 +}
 +
-+static int d331p_amp_init(struct device *dev, struct regmap *map)
++static int d331p_amp_init(struct device *dev, struct regmap *map, int idx)
 +{
 +	unsigned int id = 0;
 +	int ret, i;
 +
-+	ret = d331p_reset(dev, "amp-reset");
++	ret = d331p_reset(dev, "amp-reset", idx);
 +	if (ret)
 +		return ret;
 +	msleep(50);
 +	ret = regmap_read(map, 0, &id);
 +	if (!ret && id != 0x35a270)
 +		ret = -ENODEV;
++	if (!ret)
++		ret = regmap_write(map, 0x3000, d331p_amp_refclk[idx]);
 +	for (i = 0; i < ARRAY_SIZE(d331p_amp_regs) && !ret; i++)
 +		ret = regmap_write_bits(map, d331p_amp_regs[i].reg,
 +					d331p_amp_regs[i].mask, d331p_amp_regs[i].val);
 +	if (ret)
-+		dev_err(dev, "amp id %#x, setup failed: %d\n", id, ret);
++		dev_err(dev, "amp %d id %#x, setup failed: %d\n", idx, id, ret);
 +	return ret;
 +}
 +
-+static int d331p_codec_init(struct device *dev, struct spi_device *spi)
++static int d331p_codec_init(struct device *dev, struct d331p *d)
 +{
-+	u8 *tx = devm_kzalloc(dev, 32, GFP_KERNEL);
-+	u8 *rx = devm_kzalloc(dev, 32, GFP_KERNEL);
-+	int ret, i;
++	int ret;
 +
-+	if (!tx || !rx)
++	d->tx = devm_kzalloc(dev, 32, GFP_KERNEL);
++	d->rx = devm_kzalloc(dev, 32, GFP_KERNEL);
++	if (!d->tx || !d->rx)
 +		return -ENOMEM;
-+	ret = d331p_reset(dev, "codec-reset");
++	ret = d331p_reset(dev, "codec-reset", 0);
 +	if (ret)
 +		return ret;
 +	msleep(20);
-+	ret = d331p_codec_write(spi, tx, rx, 0x5, 0, false);
++	ret = d331p_codec_write(d->codec, d->tx, d->rx, 0x5, 0, false);
 +	msleep(10);
 +	if (!ret)
-+		ret = d331p_codec_write(spi, tx, rx, 0x20000, 0x10, true);
-+	for (i = 0; i < ARRAY_SIZE(d331p_codec_regs) && !ret; i++)
-+		ret = d331p_codec_write(spi, tx, rx, d331p_codec_regs[i][0],
-+					d331p_codec_regs[i][1], false);
++		ret = d331p_codec_write(d->codec, d->tx, d->rx, 0x20000, 0x10, true);
++	if (!ret)
++		ret = d331p_codec_seq(d, d331p_codec_regs, ARRAY_SIZE(d331p_codec_regs));
 +	return ret;
++}
++
++static void d331p_put_device(void *data)
++{
++	put_device(data);
 +}
 +
 +static void d331p_amp_put(void *data)
@@ -311,46 +397,46 @@ index 000000000..c049acf4a
 +	put_device(dev);
 +}
 +
-+/*
-+ * The amp and codec, found through the sound node's phandles. The amp's
-+ * regmap stays for d331p_fe_startup/shutdown; the codec is done after this.
-+ */
-+static int d331p_hw_init(struct device *dev, struct regmap **amp_map)
++/* The codec and amps, found through the sound node's phandles. */
++static int d331p_hw_init(struct device *dev, struct d331p *d)
 +{
 +	struct device_node *np;
 +	struct i2c_client *amp;
 +	struct device *codec;
 +	struct regmap *map;
-+	int ret;
++	int ret, i;
 +
 +	np = of_parse_phandle(dev->of_node, "apple,codec", 0);
 +	codec = np ? bus_find_device_by_of_node(&spi_bus_type, np) : NULL;
 +	of_node_put(np);
-+	np = of_parse_phandle(dev->of_node, "apple,amp", 0);
-+	amp = np ? of_find_i2c_device_by_node(np) : NULL;
-+	of_node_put(np);
-+	if (!amp || !codec) {
-+		if (amp)
-+			put_device(&amp->dev);
-+		put_device(codec);
-+		return dev_err_probe(dev, -EPROBE_DEFER, "no amp or codec yet\n");
-+	}
++	if (!codec)
++		return dev_err_probe(dev, -EPROBE_DEFER, "no codec yet\n");
++	ret = devm_add_action_or_reset(dev, d331p_put_device, codec);
++	if (ret)
++		return ret;
++	d->codec = to_spi_device(codec);
 +
-+	map = regmap_init_i2c(amp, &d331p_amp_regmap);
-+	if (IS_ERR(map)) {
-+		put_device(&amp->dev);
-+		ret = PTR_ERR(map);
-+	} else {
++	for (i = 0; i < ARRAY_SIZE(d->amp); i++) {
++		np = of_parse_phandle(dev->of_node, "apple,amp", i);
++		if (!np)
++			break;
++		amp = of_find_i2c_device_by_node(np);
++		of_node_put(np);
++		if (!amp)
++			return dev_err_probe(dev, -EPROBE_DEFER, "no amp %d yet\n", i);
++		map = regmap_init_i2c(amp, &d331p_amp_regmap);
++		if (IS_ERR(map)) {
++			put_device(&amp->dev);
++			return PTR_ERR(map);
++		}
 +		ret = devm_add_action_or_reset(dev, d331p_amp_put, map);
++		if (!ret)
++			ret = d331p_amp_init(dev, map, i);
++		if (ret)
++			return ret;
++		d->amp[i] = map;
 +	}
-+	if (!ret)
-+		ret = d331p_amp_init(dev, map);
-+	if (!ret)
-+		ret = d331p_codec_init(dev, to_spi_device(codec));
-+	put_device(codec);
-+	if (!ret)
-+		*amp_map = map;
-+	return ret;
++	return d331p_codec_init(dev, d);
 +}
 +
 +static int d331p_probe(struct platform_device *pdev)
@@ -358,13 +444,15 @@ index 000000000..c049acf4a
 +	struct device *dev = &pdev->dev;
 +	struct snd_soc_card *card;
 +	struct device_node *mca;
-+	struct regmap *amp_map;
 +	struct dma_chan *chan;
++	struct d331p *d;
 +	int ret;
 +
 +	card = devm_kzalloc(dev, sizeof(*card), GFP_KERNEL);
-+	if (!card)
++	d = devm_kzalloc(dev, sizeof(*d), GFP_KERNEL);
++	if (!card || !d)
 +		return -ENOMEM;
++	mutex_init(&d->lock);
 +
 +	mca = of_parse_phandle(dev->of_node, "apple,mca", 0);
 +	if (!mca)
@@ -381,7 +469,7 @@ index 000000000..c049acf4a
 +	}
 +	dma_release_channel(chan);
 +
-+	ret = d331p_hw_init(dev, &amp_map);
++	ret = d331p_hw_init(dev, d);
 +	if (ret) {
 +		of_node_put(mca);
 +		return ret;
@@ -393,7 +481,7 @@ index 000000000..c049acf4a
 +	be_cpus[0].of_node = mca;
 +
 +	card->dev = dev;
-+	snd_soc_card_set_drvdata(card, amp_map);
++	snd_soc_card_set_drvdata(card, d);
 +	card->name = "D331p";
 +	card->owner = THIS_MODULE;
 +	card->dai_link = d331p_links;
@@ -420,5 +508,5 @@ index 000000000..c049acf4a
 +module_platform_driver(d331p_driver);
 +
 +MODULE_AUTHOR("kiki <kieran@lavato.net>");
-+MODULE_DESCRIPTION("iPhone XS Max earpiece speaker machine driver");
++MODULE_DESCRIPTION("iPhone XS Max speaker machine driver");
 +MODULE_LICENSE("Dual MIT/GPL");

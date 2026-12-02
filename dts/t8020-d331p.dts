@@ -82,17 +82,18 @@
 	};
 
 	/*
-	 * The earpiece speaker: MCA cluster 2 into the codec's ASP3 on pin0,
-	 * the codec on to the amp. The machine driver sets up both chips.
-	 * Resets: AOP GPIO 20 (codec function-reset), AP GPIO 136 (amp).
+	 * The speakers: MCA cluster 2 into the codec's ASP3 on pin0, the codec
+	 * on to the earpiece amp (ASP1) and the bottom amp (ASP2). The machine
+	 * driver sets up all three chips. Resets: AOP GPIO 20 (codec
+	 * function-reset), AP GPIO 136 (earpiece amp), AOP GPIO 15 (bottom amp).
 	 */
 	sound {
 		compatible = "apple,d331p-audio";
 		apple,mca = <&mca>;
 		apple,codec = <&codec>;
-		apple,amp = <&amp>;
+		apple,amp = <&amp>, <&btm_amp>;
 		codec-reset-gpios = <&pinctrl_aop 20 1>;
-		amp-reset-gpios = <&pinctrl_ap 136 1>;
+		amp-reset-gpios = <&pinctrl_ap 136 1>, <&pinctrl_aop 15 1>;
 	};
 };
 
@@ -227,6 +228,12 @@
 	pressure@76 {
 		compatible = "bosch,bmp284";
 		reg = <0x76>;
+	};
+
+	/* The bottom speaker amp, the AOP firmware's "btm " */
+	btm_amp: amp@40 {
+		compatible = "cirrus,cs35l27";
+		reg = <0x40>;
 	};
 };
 

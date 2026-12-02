@@ -17,7 +17,7 @@ Registers, gotchas, and things that turned out wrong.
 | [gpu-shaders.md](gpu-shaders.md) | compute, ISA, Mesa state, images |
 | [gpu-graphics.md](gpu-graphics.md) | graphics state, tilebuffer, tiling heap |
 | [gpu-vulkan.md](gpu-vulkan.md) | Honeykrisp, running the tests |
-| [audio.md](audio.md) | SIO, MCA, codec, earpiece amp |
+| [audio.md](audio.md) | SIO, MCA, codec, speaker amps, microphone |
 | [aop.md](aop.md) | always-on coprocessor, barometer, compass, light sensor, IMU |
 | [modem.md](modem.md) | XMM7560 baseband, flashless boot, runtime crash |
 | [debugging.md](debugging.md) | tips and corrections |
@@ -78,7 +78,8 @@ XS Max unless it says XR.
 | GPU Vulkan through Honeykrisp, vkcube under weston | :white_check_mark: |
 | GPU tilebuffer, Vulkan MSAA and descriptor indexing | :x: |
 | Audio DMA (SIO), MCA at 48 kHz | :white_check_mark: |
-| Earpiece sound | :white_check_mark: |
+| Earpiece and bottom speaker | :white_check_mark: |
+| Microphone | :white_check_mark: |
 | Barometer, compass, light sensor (raw counts) | :white_check_mark: |
 | Accelerometer, gyro, proximity | :x: |
 | Modem boot to run stage (XR) | :white_check_mark: |
@@ -94,8 +95,8 @@ XS Max unless it says XR.
 6. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.
-7. The earpiece is mono with software volume only. The bottom speaker is
-   behind the AOP. See [audio.md](audio.md).
+7. Both speakers play the same mono stream, with software volume only. See
+   [audio.md](audio.md).
 8. The AOP firmware loads, but the AP cannot reach its DART yet. See
    [aop.md](aop.md).
 9. The accelerometer and gyro on the AOP SPI bus do not answer yet, so there
