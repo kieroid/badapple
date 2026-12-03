@@ -208,6 +208,21 @@
 	apple,mclk-out = <0 0 12000000>, <2 2 12000000>;
 };
 
+/* The accelerometer and gyro, on AOP SPI. */
+&aop_spi0 {
+	status = "okay";
+
+	imu@0 {
+		compatible = "bosch,bmi282";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+		/*
+		 * No mount-matrix: the chip's axes are already what
+		 * iio-sensor-proxy expects (portrait up reads -1 g on Y).
+		 */
+	};
+};
+
 /* AOP I2C, driven from Linux while the AOP is stopped. */
 &aop_i2c0 {
 	status = "okay";

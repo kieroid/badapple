@@ -2,7 +2,7 @@
 
 The always-on processor runs the motion and proximity sensors (`accel`,
 `gyro`, `compass`, `pressure`, `prox` under `iop-aop-nub`) and, for the codec,
-a 24 MHz MCLK. In progress.
+a 24 MHz MCLK. The AOP stays stopped; Linux drives the sensor buses itself.
 
 ## Firmware
 
@@ -111,17 +111,29 @@ and 4 at 65535.
 
 ### Accelerometer and gyro
 
-A Bosch BMI282 (an Apple BMI262 variant, ID 0xe4 in register 0) on the AOP
-SPI master. Not working yet.
+Apple's BMI282 (a BMI262 variant) on the AOP SPI master, `linux-0028`
+(`bmi282`, IIO). No datasheet: the start sequence is the AOP firmware's
+(BMI262.cpp), the rest was measured.
 
-- The master at 0x24a850000 is the older Samsung-style block that touch also
-  uses (`linux-0010`). Its power domain is 0x84068, off at boot. With it on,
-  transfers run and the FIFOs fill.
-- AOP pins 0 to 4 are the SPI pins, pin 0 is MISO. Pin 13 is the IMU interrupt.
-- The AOP firmware reads the ID at 8 MHz, 10 ms after setup, after one
-  throwaway read.
-- The ID read returns 0 whatever we try as chip select: the master's own, or
-  AOP GPIO 1, 3, 5 or 6. MISO floats (a pull-up reads 1 when idle), so nothing
-  drives it. The firmware passes an "SPI id" (1 for the IMU) to
-  the sequencer in front of the master (0x24a840000), so the chip select
-  probably comes from that sequencer.
+- The master at 0x24a850000 is the legacy Samsung block that touch also uses
+  (`linux-0010`), polled. Its power domain is 0x84068.
+- iBoot muxes AOP pins 0, 2 and 4 to it; pin 2 is MISO. Chip select is AOP
+  GPIO 14, an output iBoot leaves high. Pin 13 is the IMU interrupt (unused).
+- Reads are `0x80 | reg` then data, no dummy byte; registers auto increment.
+  The firmware reads the ID once and throws the result away first.
+
+| reg | use |
+|---|---|
+| 0x00, 0x01 | ID 0xe4; 0x08 BMI262, 0x0c BMI282 |
+| 0x05 | 12-byte serial |
+| 0x11, 0x18, 0x1a, 0x1b, 0x14, 0x16 | start: 0x10, 3, 2, 8, 7, 0x44 |
+| 0x17 | 0x30 accel and gyro on, 0 off |
+| 0x1d | unknown, drifts by thousands of counts at rest |
+| 0x1f | accel X, Y, Z, s16 LE, 1024 counts per g |
+| 0x25 | gyro X, Y, Z, s16 LE, 16.4 counts per dps |
+
+The accel scale is from three still poses, the gyro scale from a quarter
+turn. The chip's axes already match what iio-sensor-proxy expects (portrait
+up reads -1 g on Y), so the DT has no mount-matrix and Plasma rotates the
+screen. The firmware streams frames through the sequencer from 0x2d; that FIFO
+is not used.

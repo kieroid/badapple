@@ -1152,6 +1152,24 @@
 			status = "disabled";
 		};
 
+		/*
+		 * The AOP's SPI master, the same legacy Samsung block as spi1.
+		 * The AOP firmware drives it through a sequencer at 0x24a840000;
+		 * with the AOP stopped, Linux drives it directly and polled.
+		 * iBoot muxes pins 0, 2 (MISO) and 4. Chip select for the IMU is
+		 * AOP GPIO 14, an output iBoot leaves high.
+		 */
+		aop_spi0: spi@24a850000 {
+			compatible = "apple,t8020-spi";
+			reg = <0x2 0x4a850000 0x0 0x1000>;
+			clocks = <&clkref>;
+			power-domains = <&ps_aop_spi0>;
+			cs-gpios = <&pinctrl_aop 14 1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
+		};
+
 		i2c3: i2c@23501c000 {
 			compatible = "apple,t8020-i2c", "apple,i2c";
 			reg = <0x2 0x3501c000 0x0 0x1000>;
@@ -1338,6 +1356,15 @@
 		#power-domain-cells = <0>;
 		#reset-cells = <0>;
 		label = "aop_i2cm0";
+		power-domains = <&ps_aop_31>;
+	};
+
+	ps_aop_spi0: power-controller@84068 {
+		compatible = "apple,t8020-pmgr-pwrstate", "apple,pmgr-pwrstate";
+		reg = <0x84068 4>;
+		#power-domain-cells = <0>;
+		#reset-cells = <0>;
+		label = "aop_spi0";
 		power-domains = <&ps_aop_31>;
 	};
 

@@ -81,7 +81,8 @@ XS Max unless it says XR.
 | Earpiece and bottom speaker | :white_check_mark: |
 | Microphone | :white_check_mark: |
 | Barometer, compass, light sensor (raw counts) | :white_check_mark: |
-| Accelerometer, gyro, proximity | :x: |
+| Accelerometer, gyro, screen rotation | :white_check_mark: |
+| Proximity | :x: |
 | Modem boot to run stage (XR) | :white_check_mark: |
 | Camera, cellular | :x: |
 
@@ -99,5 +100,5 @@ XS Max unless it says XR.
    is unknown, so the mic is quiet. See [audio.md](audio.md).
 8. The AOP firmware loads, but the AP cannot reach its DART yet. See
    [aop.md](aop.md).
-9. The accelerometer and gyro on the AOP SPI bus do not answer yet, so there
-   is no screen rotation. See [aop.md](aop.md#accelerometer-and-gyro).
+9. The accelerometer and gyro are polled, with no interrupt or FIFO, and are
+   always on. See [aop.md](aop.md#accelerometer-and-gyro).
