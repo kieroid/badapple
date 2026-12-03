@@ -77,27 +77,28 @@ XS Max unless it says XR.
 | GPU GLES 3.0 (dEQP-GLES3 44523 pass), kmscube, glmark2, weston, phosh, Plasma Mobile | :white_check_mark: |
 | GPU Vulkan through Honeykrisp, vkcube under weston | :white_check_mark: |
 | GPU tilebuffer, Vulkan MSAA and descriptor indexing | :x: |
-| Audio DMA (SIO), MCA at 48 kHz | :white_check_mark: |
-| Earpiece and bottom speaker | :white_check_mark: |
-| Microphone | :white_check_mark: |
+| Audio: SIO, MCA, stereo earpiece and bottom speaker, volume | :white_check_mark: |
+| Microphone (quiet, no gain) | :construction: |
 | Barometer, compass, light sensor (raw counts) | :white_check_mark: |
-| Accelerometer, gyro, screen rotation | :white_check_mark: |
-| Proximity | :white_check_mark: |
+| Accelerometer, gyro, screen rotation, proximity | :white_check_mark: |
+| AOP firmware | :x: |
 | Modem boot to run stage (XR) | :white_check_mark: |
 | Camera, cellular | :x: |
 
 ## Known gaps
 
-1. cpufreq: pstate 1 and boost unused, coarse thermal control.
+1. cpufreq: pstate 1 and boost unused, coarse thermal control. With the
+   screen off the phone draws about 1.1 W awake and 0.85 W in s2idle:
+   nothing scales DRAM and the fabric. See [cpufreq.md](cpufreq.md#power).
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
 4. Touch has no force sensor, and takes about 3 s to come back after resume.
 5. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.
-6. Stereo puts left on the earpiece and right on the bottom speaker. Mic gain
-   is unknown, so the mic is quiet. See [audio.md](audio.md).
-7. The AOP firmware loads, but the AP cannot reach its DART yet. See
+6. Stereo puts left on the earpiece and right on the bottom speaker. The mic
+   needs a digital gain, which iOS applies in software. See
+   [audio.md](audio.md).
+7. The AOP firmware runs but resets the SoC, so Linux drives the sensor buses
+   itself. The sensors are polled, with no interrupt or FIFO. See
    [aop.md](aop.md).
-8. The accelerometer and gyro are polled, with no interrupt or FIFO, and are
-   always on. See [aop.md](aop.md#accelerometer-and-gyro).

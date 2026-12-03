@@ -59,14 +59,14 @@ run only the exploit. Move the cable to the PC and run `make boot`.
 From the NVMe: see [postmarketOS](docs/README.md#postmarketos).
 
 Either way the phone shows up as `05ac:4142` with telnet on `172.16.42.1`.
-`tools/tsh.py "cmd"` runs one command. The first USB attach often fails and
-retries, so give it a minute.
+`tools/tsh.py "cmd"` runs one command. The first USB attach can take a
+minute of retries.
 
 ## Status
 
 | Display | Touch | USB | Storage | SMP | cpufreq | Wifi | Bluetooth | GPU | Audio | Sensors | Camera | Cellular |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :construction: | :construction: | :construction: | :x: | :x: |
+| :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :white_check_mark: | :construction: | :construction: | :white_check_mark: | :x: | :x: |
 
 Full list in [docs](docs/README.md#status).
 

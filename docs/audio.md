@@ -90,8 +90,12 @@ which stay. Playing them out first with the serializer alone made every later
 stream swap.
 
 The bottom microphone (imic, AIN1) goes through ADC1 to ASP3 TX ch 0 at slot
-12 while a capture stream is open. Its gain is not in the ADC blocks at
-0x120000 to 0x150000, 0x230000 or 0x470000: none of those moved the level.
+12 while a capture stream is open. It is quiet because nothing adds gain.
+The ADT maps imic to high performance ADC1 (`imic-mic` 1; `hawking-adc` 5
+and 6 are the low power SP ADCs). iOS's `_configureADC` only powers the high
+performance ADCs up (0x10003); the one analog gain it writes, 0x140002 and
+0x140005, is the SP ADCs'. So iOS amplifies in software, and Linux has to as
+well.
 
 iOS instead routes the earpiece through the codec's speaker protection (CLP):
 `routing-source_clp_asp_tx` is `59 58 1e 1f ...`, so the amp's slot (bit 16,

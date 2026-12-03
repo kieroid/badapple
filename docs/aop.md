@@ -2,54 +2,30 @@
 
 The always-on processor runs the motion and proximity sensors (`accel`,
 `gyro`, `compass`, `pressure`, `prox` under `iop-aop-nub`) and, for the codec,
-a 24 MHz MCLK. The AOP stays stopped; Linux drives the sensor buses itself.
+a 24 MHz MCLK. Its firmware does not run yet, so Linux drives the sensor
+buses itself.
 
-## Firmware
+## Sensor buses
 
-`Firmware/AOP/aopfw-iphone11aop.im4p`, sent as `aop.img4` with the TSS
-ticket. iBoot marks the nub `pre-loaded` and adds `segment-ranges`
-(physical, DART address, size):
-
-| segment | where | DART address |
-|---|---|---|
-| `__TEXT` | AOP SRAM 0x24ae00000 | 0x1000000 |
-| `__DATA` | AOP SRAM 0x24aebe000 | 0x10be000 |
-| `__ETEXT` | DRAM | 0x116b000 |
-| `__OS_LOG` | DRAM | 0xfd000000 |
-
-The CPU is left stopped.
-
-## Registers
-
-| what | where |
-|---|---|
-| ASC | 0x24a400000, CPU control +0x44, T8015 mailbox at +0x8000 |
-| firmware window | 0x24a050000, `0x4ae00001`: CPU address 0 is the SRAM |
-| `dart-aop` | 0x24ac10000, `dart,t8020`, streams 0 and 15, no power gates |
-
-iOS `AppleA7IOP` starts it with `+0x4000` and `+0xc00` = 0x1111, `+0x4004`
-and `+0xc04` = 1 then 0x1000, `+0x4020` bit 0, then CPU control bit 4.
-Before that it asks the DART mapper to go active. On A12 the PPL programs
-DARTs (`pmap_iommu_ioctl` 0x8028, 0x8027) and can lock their registers.
-
-`dart-aop` reads all zeros from the AP and the first write hard-hangs it, so
-the AOP cannot reach its DRAM segments yet.
-
-## Sensors without the AOP
-
-With the AOP stopped, Linux drives its two I2C masters itself. They are the
-same PA Semi block as the AP's, polled because their interrupts go to the AOP.
+The AOP's I2C masters are the same PA Semi block as the AP's, its SPI master
+the legacy Samsung block touch uses. All polled: their interrupts go to the
+AOP.
 
 | bus | master | power | parts |
 |---|---|---|---|
 | `aop_i2c0` | 0x24a854000 | `ps_aop_i2cm0` 0x84088 | 0x29 light, 0x33 unknown, 0x58 proximity |
 | `aop_i2c1` | 0x24a858000 | `ps_aop_i2cm1` 0x84090 | 0x0e compass, 0x40 bottom amp, 0x76 barometer |
+| `aop_spi0` | 0x24a850000 | `ps_aop_spi0` 0x84068 | IMU, chip select AOP GPIO 14 |
 
-- Both masters sit under `ps_aop_31` (0x840b0), which the AOP firmware turns on
-  with them. Reading an AOP block while its domain is gated hangs the SoC.
-- The nodes are `aop-i2c@`, not `i2c@`: m1n1 disables every `i2c@` node that
-  is missing from `/arm-io`, and these live under the AOP in the ADT.
-- The bottom amp answers only with AOP GPIO 15 high.
+- All three sit under `ps_aop_31` (0x840b0). Reading an AOP block while its
+  domain is gated (0x244) hangs the SoC.
+- The I2C nodes are `aop-i2c@`, not `i2c@`: m1n1 disables every `i2c@` node
+  missing from `/arm-io`, and these live under the AOP in the ADT.
+- iBoot muxes the pins. The bottom amp answers only with AOP GPIO 15 high.
+- The firmware drives the masters through sequencers at 0x24a840000,
+  0x24a844000 and 0x24a848000, which Linux leaves alone.
+- Use `i2c_transfer` for multi-byte reads: the adapter has no SMBus block
+  reads.
 
 ### Barometer
 
@@ -84,8 +60,7 @@ datasheet; the start sequence is the AOP firmware's, the rest was measured.
 
 Scale is about 0.1 uT per count: a sphere fit over a full turn gives 487
 counts for Lubbock's 48.8 uT. The hard-iron offset is large (about 1077, 650,
-4155 counts on this phone), so userspace needs its own calibration. Use
-`i2c_transfer` for the data: the PA Semi adapter has no SMBus block reads.
+4155 counts on this phone), so userspace needs its own calibration.
 
 ### Light sensor
 
@@ -142,14 +117,12 @@ and the calibration follow the AOP firmware (VL62L0.cpp).
 
 ### Accelerometer and gyro
 
-Apple's BMI282 (a BMI262 variant) on the AOP SPI master, `linux-0028`
-(`bmi282`, IIO). No datasheet: the start sequence is the AOP firmware's
-(BMI262.cpp), the rest was measured.
+Apple's BMI282 (a BMI262 variant) on `aop_spi0`, `linux-0028` (`bmi282`,
+IIO). No datasheet: the start sequence is the AOP firmware's (BMI262.cpp),
+the rest was measured.
 
-- The master at 0x24a850000 is the legacy Samsung block that touch also uses
-  (`linux-0010`), polled. Its power domain is 0x84068.
-- iBoot muxes AOP pins 0, 2 and 4 to it; pin 2 is MISO. Chip select is AOP
-  GPIO 14, an output iBoot leaves high. Pin 13 is the IMU interrupt (unused).
+- AOP pins 0, 2 (MISO) and 4 are the bus, GPIO 14 the chip select, which
+  iBoot leaves high. Pin 13 is the IMU interrupt, unused.
 - Reads are `0x80 | reg` then data, no dummy byte; registers auto increment.
   The firmware reads the ID once and throws the result away first.
 
@@ -165,6 +138,33 @@ Apple's BMI282 (a BMI262 variant) on the AOP SPI master, `linux-0028`
 
 The accel scale is from three still poses, the gyro scale from a quarter
 turn. The chip's axes already match what iio-sensor-proxy expects (portrait
-up reads -1 g on Y), so the DT has no mount-matrix and Plasma rotates the
-screen. The firmware streams frames through the sequencer from 0x2d; that FIFO
-is not used.
+up reads -1 g on Y), so the DT has no mount-matrix. The firmware streams
+frames through the sequencer from 0x2d; that FIFO is not used.
+
+## Firmware
+
+`Firmware/AOP/aopfw-iphone11aop.im4p`, sent as `aop.img4` with the TSS
+ticket. iBoot marks the nub `pre-loaded`, adds `segment-ranges` and leaves the
+CPU stopped:
+
+| segment | where | DART address |
+|---|---|---|
+| `__TEXT` | AOP SRAM 0x24ae00000 | 0x1000000 |
+| `__DATA` | AOP SRAM 0x24aebe000 | 0x10be000 |
+| `__ETEXT` | DRAM | 0x116b000 |
+| `__OS_LOG` | DRAM | 0xfd000000 |
+
+| what | where |
+|---|---|
+| ASC | 0x24a400000, CPU control +0x44, T8015 mailbox at +0x8000, IRQs 189 to 192 |
+| firmware window | 0x24a050000, `0x4ae00001`: CPU address 0 is the SRAM |
+| `dart-aop` | 0x24ac00000, `dart,t8020`, streams 0 and 15, IRQ 204 |
+
+- `dart-aop` works with Linux's `apple,t8020-dart`. Bypass on stream 15
+  (TCR 0x100, what iOS's PPL writes) resets the SoC at once; iOS also
+  programs the DAPF filters at 0x24ac04000 first.
+- With CPU control bit 4 set the CPU runs, then idles without a HELLO: its
+  timer never fires. After a timebase sync (ASC +0x80c, +0x10030, +0x10038,
+  as `AppleA7IOP` does with `force-timebase-sync`) it gets further and then
+  resets the whole SoC. No log, since `__OS_LOG` needs stream 15. Parked.
+- The image is a Mach-O: `__TEXT` starts at file offset 0x1000.
