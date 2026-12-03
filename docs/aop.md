@@ -109,6 +109,37 @@ channels 0 and 5 always read about the same, and channel 4 reads highest.
 With the defaults, a bright lamp close to the phone saturates channels 1, 3
 and 4 at 65535.
 
+### Proximity
+
+ST VL62L0 ("Doppler", a time of flight sensor) at 0x58, `linux-0029`
+(`vl62l0`, IIO). No datasheet and no firmware upload: the start sequence
+and the calibration follow the AOP firmware (VL62L0.cpp).
+
+| reg | use |
+|---|---|
+| 0x00, 0x01 | ID 0xd0, revision (0x12 here) |
+| 0x05 | 4 NVM access, 1 self check, 9 idle |
+| 0x2d, 0x2e, 0x2f | NVM window: word address, strobe 0 then 1, read 4 bytes |
+| 0x36 | 18 calibration bytes, the NVM's 0x24 inverted |
+| 0x48, 0x4e, 0x54 | SPAD enables, 6 bytes each |
+| 0x66 | laser drive step |
+| 0x6d | 2 bytes, 00 15 for the threshold search, 00 0d to run |
+| 0x70, 0x71 | ff 16 starts one scan |
+| 0x76 | result: six u32 BE counters, then two u24 |
+| 0x94 | status, bits 1 and 3 when a scan is done |
+| 0x9a | u32 BE reading for the threshold search |
+
+- The oscillator must be on (0x71, 0x14, 0x0c, 0xc5, then 0x09 = 0x1a)
+  before the NVM reads anything but its last word.
+- SPADs: NVM 0x36 marks good SPADs, 0x43 bits 7:6 pick a bank to invert,
+  0x45 (0x58 before revision 0x27) says how many to enable, in a fixed order.
+- The laser step starts at NVM 0x42 bits 7:3 plus 0x43 bits 5:0 and moves
+  until 0x9a crosses 0x180; this unit lands on 27 or 28.
+- The second counter is the return signal: about 300 with nothing in front,
+  about 28000 with a palm on the glass. The DT sets the near level to 2000,
+  which iio-sensor-proxy reads from `in_proximity_nearlevel`.
+- iOS runs a Doppler and Face ID coexistence algorithm on top. Not ported.
+
 ### Accelerometer and gyro
 
 Apple's BMI282 (a BMI262 variant) on the AOP SPI master, `linux-0028`

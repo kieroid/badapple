@@ -45,4 +45,6 @@ fills in MAC addresses, antenna SKU and calibration.
 - wakes the chip before the bootstage read: write 1 to BAR0 `0x154`, wait
   25 us, up to four times
 
+Bluetooth works, pairing included.
+
 Reading the Bluetooth BARs after a failed probe takes the phone down.

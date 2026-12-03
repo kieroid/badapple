@@ -18,7 +18,7 @@ Registers, gotchas, and things that turned out wrong.
 | [gpu-graphics.md](gpu-graphics.md) | graphics state, tilebuffer, tiling heap |
 | [gpu-vulkan.md](gpu-vulkan.md) | Honeykrisp, running the tests |
 | [audio.md](audio.md) | SIO, MCA, codec, speaker amps, microphone |
-| [aop.md](aop.md) | always-on coprocessor, barometer, compass, light sensor, IMU |
+| [aop.md](aop.md) | always-on coprocessor, barometer, compass, light sensor, IMU, proximity |
 | [modem.md](modem.md) | XMM7560 baseband, flashless boot, runtime crash |
 | [debugging.md](debugging.md) | tips and corrections |
 
@@ -82,7 +82,7 @@ XS Max unless it says XR.
 | Microphone | :white_check_mark: |
 | Barometer, compass, light sensor (raw counts) | :white_check_mark: |
 | Accelerometer, gyro, screen rotation | :white_check_mark: |
-| Proximity | :x: |
+| Proximity | :white_check_mark: |
 | Modem boot to run stage (XR) | :white_check_mark: |
 | Camera, cellular | :x: |
 
@@ -92,13 +92,12 @@ XS Max unless it says XR.
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
 4. Touch has no force sensor, and takes about 3 s to come back after resume.
-5. Bluetooth pairing is untested.
-6. GPU render targets live in memory (tilebuffer stores unknown), so blending
+5. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.
-7. Stereo puts left on the earpiece and right on the bottom speaker. Mic gain
+6. Stereo puts left on the earpiece and right on the bottom speaker. Mic gain
    is unknown, so the mic is quiet. See [audio.md](audio.md).
-8. The AOP firmware loads, but the AP cannot reach its DART yet. See
+7. The AOP firmware loads, but the AP cannot reach its DART yet. See
    [aop.md](aop.md).
-9. The accelerometer and gyro are polled, with no interrupt or FIFO, and are
+8. The accelerometer and gyro are polled, with no interrupt or FIFO, and are
    always on. See [aop.md](aop.md#accelerometer-and-gyro).

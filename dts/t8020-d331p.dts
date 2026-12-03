@@ -231,6 +231,13 @@
 		compatible = "apple,ct721";
 		reg = <0x29>;
 	};
+
+	/* Raw counts: about 300 open, 28000 with a hand on the glass */
+	proximity@58 {
+		compatible = "st,vl62l0";
+		reg = <0x58>;
+		proximity-near-level = <2000>;
+	};
 };
 
 &aop_i2c1 {
