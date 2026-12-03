@@ -12,7 +12,7 @@ index d890914aa..1a5e09c6d 100644
  
  devlink_read_fail:
 diff --git a/drivers/net/wwan/iosm/iosm_ipc_imem.c b/drivers/net/wwan/iosm/iosm_ipc_imem.c
-index 4405c8531..11bda45c1 100644
+index 4405c8531..2dfe8fc0c 100644
 --- a/drivers/net/wwan/iosm/iosm_ipc_imem.c
 +++ b/drivers/net/wwan/iosm/iosm_ipc_imem.c
 @@ -3,16 +3,26 @@
@@ -57,36 +57,16 @@ index 4405c8531..11bda45c1 100644
  	/* An AT/control or IP packet is expected. */
  	switch (pipe->channel->ctype) {
  	case IPC_CTYPE_CTRL:
-@@ -556,6 +574,14 @@ static int ipc_imem_send_mdm_rdy_cb(struct iosm_imem *ipc_imem, int arg,
- 	return 0;
- }
- 
-+/* badapple: skip the Intel run-state setup, to test Apple firmware */
-+static bool run_init = true;
-+module_param(run_init, bool, 0644);
-+
-+/* badapple: skip the device sleep and feature set messages on entering RUN */
-+static bool rt_msgs = true;
-+module_param(rt_msgs, bool, 0644);
-+
- /* This function is executed in a task context via an ipc_worker object,
-  * as the creation or removal of device can't be done from tasklet.
-  */
-@@ -575,6 +601,13 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
+@@ -575,6 +593,8 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
  		goto err_out;
  	}
  
-+	if (!run_init) {
-+		dev_info(ipc_imem->dev, "run stage, skipping run-state init");
-+		return;
-+	}
-+
 +	if (!auto_open)
 +		debugfs_lookup_and_remove(KBUILD_MODNAME "_boot", NULL);
  	if (test_and_clear_bit(IOSM_DEVLINK_INIT, &ipc_imem->flag))
  		ipc_devlink_deinit(ipc_imem->ipc_devlink);
  
-@@ -596,7 +629,8 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
+@@ -596,7 +616,8 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
  		if (!ipc_chnl_cfg_get(&chnl_cfg_port, ctrl_chl_idx)) {
  			ipc_imem->ipc_port[ctrl_chl_idx] = NULL;
  
@@ -96,7 +76,7 @@ index 4405c8531..11bda45c1 100644
  			    chnl_cfg_port.wwan_port_type == WWAN_PORT_XMMRPC) {
  				ctrl_chl_idx++;
  				continue;
-@@ -618,8 +652,36 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
+@@ -618,8 +639,36 @@ static void ipc_imem_run_state_worker(struct work_struct *instance)
  		ctrl_chl_idx++;
  	}
  
@@ -133,24 +113,7 @@ index 4405c8531..11bda45c1 100644
  	ipc_task_queue_send_task(ipc_imem, ipc_imem_send_mdm_rdy_cb, 0, NULL, 0,
  				 false);
  
-@@ -668,6 +730,8 @@ static void ipc_imem_handle_irq(struct iosm_imem *ipc_imem, int irq)
- 		if (!ipc_imem->enter_runtime) {
- 			/* Excute the transition from flash/boot to runtime. */
- 			ipc_imem->enter_runtime = 1;
-+			dev_info(ipc_imem->dev, "entering runtime, rt_msgs %d", rt_msgs);
-+			if (rt_msgs) {
- 
- 			/* allow device to sleep, default value is
- 			 * IPC_HOST_SLEEP_ENTER_SLEEP
-@@ -678,6 +742,7 @@ static void ipc_imem_handle_irq(struct iosm_imem *ipc_imem, int irq)
- 			ipc_imem_msg_send_feature_set(ipc_imem,
- 						      IPC_MEM_INBAND_CRASH_SIG,
- 						  true);
-+			}
- 		}
- 
- 		curr_ipc_status =
-@@ -1330,6 +1395,92 @@ static int ipc_imem_config(struct iosm_imem *ipc_imem)
+@@ -1330,6 +1379,92 @@ static int ipc_imem_config(struct iosm_imem *ipc_imem)
  	return -EIO;
  }
  
@@ -243,7 +206,7 @@ index 4405c8531..11bda45c1 100644
  /* Pass the dev ptr to the shared memory driver and request the entry points */
  struct iosm_imem *ipc_imem_init(struct iosm_pcie *pcie, unsigned int device_id,
  				void __iomem *mmio, struct device *dev)
-@@ -1401,6 +1552,8 @@ struct iosm_imem *ipc_imem_init(struct iosm_pcie *pcie, unsigned int device_id,
+@@ -1401,6 +1536,8 @@ struct iosm_imem *ipc_imem_init(struct iosm_pcie *pcie, unsigned int device_id,
  	}
  
  	stage = ipc_mmio_get_exec_stage(ipc_imem->mmio);

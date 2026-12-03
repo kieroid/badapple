@@ -77,30 +77,18 @@ texture reads per shader.
 
 ## Running
 
-`make rootfs` cross-builds Mesa, `tools/cl-test.c` and `tools/gl-test.c` into
-an Alpine rootfs. `tools/rootfs-push.sh` copies it to a tmpfs on the phone.
+`make rootfs` cross-builds Mesa and `tools/cl-test.c`; `tools/pmos/build.sh`
+puts both into pmOS. On the phone:
 
 ```sh
-make rootfs
-./tools/rootfs-push.sh
-build/venv/bin/python tools/tsh.py "chroot /mnt/a env RUSTICL_ENABLE=asahi cl-test"
-```
-
-`gl-test` draws a 300x200 renderbuffer with EGL surfaceless and checks it on
-the CPU. Run it detached, since `tsh.py` kills what it leaves running:
-
-```sh
-build/venv/bin/python tools/tsh.py "setsid chroot /mnt/a gl-test > /mnt/a/tmp/gl.txt 2>&1 < /dev/null &"
+RUSTICL_ENABLE=asahi cl-test
+vulkaninfo --summary
 ```
 
 On screen, GBM on `/dev/dri/card1` (`apple-h11p`) goes through kmsro to the
 GPU. The display only scans contiguous memory, so scanout buffers are dumb
-buffers the GPU imports, linear. kmscube runs at about 470 fps:
-
-```sh
-build/venv/bin/python tools/tsh.py "chroot /mnt/a sh -c 'sleep 30 | kmscube -D /dev/dri/card1'"
-build/venv/bin/python tools/tsh.py "chroot /mnt/a vulkaninfo --summary"
-```
+buffers the GPU imports, linear. kmscube, with the compositor stopped, runs
+at about 470 fps.
 
 Without the phone: build Mesa with `-Dtools=drm-shim` and run with
 `LD_PRELOAD=libasahi_noop_drm_shim.so ASAHI_MESA_DEBUG=trace`.

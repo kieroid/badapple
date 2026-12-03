@@ -61,6 +61,7 @@ cp -a $R/usr/lib/dri $R/usr/lib/gbm $R/usr/lib/libgallium-*.so $R/usr/lib/libvul
     $R/usr/lib/lib{EGL,gbm,GL,GLESv1_CM,GLESv2,RusticlOpenCL}.so* $O/usr/lib/
 cp -a $R/usr/share/vulkan $R/usr/share/drirc.d $O/usr/share/
 cp -a $R/etc/OpenCL/vendors $O/etc/OpenCL/
+mkdir -p $O/usr/bin && cp $R/usr/bin/cl-test $O/usr/bin/
 # Plasma takes its scale from kwinoutputconfig.json, set on first start
 if [ $UI = phosh ]; then
 	mkdir -p $O/etc/phosh

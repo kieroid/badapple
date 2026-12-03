@@ -18,10 +18,9 @@
 # bootbin    boot.bin for the NVMe's FAT partition, and the small m1n1
 #            kernelcache that loads it
 # boot       build that and hand the whole chain to a phone in pwned DFU
-# rootfs     clone and patch Mesa, cross-build Rusticl and GLES for the phone
-#            against an Alpine aarch64 sysroot and pack them with
-#            tools/cl-test.c and tools/gl-test.c into a rootfs tarball;
-#            tools/rootfs-push.sh copies that to a booted phone
+# rootfs     clone and patch Mesa, cross-build Rusticl, GLES and Vulkan for
+#            the phone against an Alpine aarch64 sysroot and pack them with
+#            tools/cl-test.c into a rootfs tarball for tools/pmos/build.sh
 #
 # "make check" is the only target that works on a bare checkout. The headers
 # under include/ are copies of the kernel ones so it needs no kernel tree.
@@ -71,6 +70,9 @@ IPSW_FILE ?=
 # phone itself. The shell arrives separately over the USB gadget. earlycon
 # picks up UART0 through stdout-path, for anyone with a serial cable.
 BOOTARGS ?= earlycon console=tty0 ignore_loglevel cma=64M
+
+# $(call need,VALUE,what to set): stop with a hint when VALUE is empty
+need = @test -n "$(1)" || { echo "set $(2)"; exit 1; }
 
 .PHONY: check deps patch pmgr m1n1 kernel initramfs images ticket kernelcache \
 	m1n1cache bootbin boot rootfs clean FORCE
@@ -195,11 +197,11 @@ $(IBOOT):
 	mkdir -p $@
 
 $(IBOOT)/iBSS.raw: | $(IBOOT)
-	@test -n "$(IBSS_IM4P)" || { echo "set IPSW=<unpacked ipsw dir>"; exit 1; }
+	$(call need,$(IBSS_IM4P),IPSW=<unpacked ipsw dir>)
 	ipsw img4 im4p extract -o $@ $(IBSS_IM4P)
 
 $(IBOOT)/DeviceTree.bin: | $(IBOOT)
-	@test -n "$(ADT_IM4P)" || { echo "set IPSW=<unpacked ipsw dir>"; exit 1; }
+	$(call need,$(ADT_IM4P),IPSW=<unpacked ipsw dir>)
 	ipsw img4 im4p extract -o $@ $(ADT_IM4P)
 
 $(IBOOT)/iBSS.patched.raw: $(IBOOT)/iBSS.raw tools/iboot-image4-patch.py
@@ -208,7 +210,7 @@ $(IBOOT)/iBSS.patched.raw: $(IBOOT)/iBSS.raw tools/iboot-image4-patch.py
 # The touch controller's firmware, as the op list apple-mt-spi replays, in a
 # cpio that gets added to the initramfs. Apple's, so it never leaves build/.
 $(IBOOT)/mtfw.cpio: tools/mtfw.py | $(IBOOT)
-	@test -n "$(MTFW_IM4P)" || { echo "set IPSW=<unpacked ipsw dir>"; exit 1; }
+	$(call need,$(MTFW_IM4P),IPSW=<unpacked ipsw dir>)
 	ipsw img4 im4p extract -o $(IBOOT)/mtfw.plist $(MTFW_IM4P)
 	rm -rf $(IBOOT)/mtfw-root
 	mkdir -p $(IBOOT)/mtfw-root/lib/firmware/apple
@@ -219,7 +221,7 @@ $(IBOOT)/mtfw.cpio: tools/mtfw.py | $(IBOOT)
 # The BCM4377's wifi and Bluetooth firmware, renamed for brcmfmac and
 # hci_bcm4377. Apple's too, so it stays in build/ as well.
 $(IBOOT)/bcmfw.cpio: tools/bcmfw.py | $(IBOOT)
-	@test -n "$(IPSW_FILE)" || { echo "set IPSW_FILE=<.ipsw file>"; exit 1; }
+	$(call need,$(IPSW_FILE),IPSW_FILE=<.ipsw file>)
 	rm -rf $(IBOOT)/ios-root $(IBOOT)/bcmfw-root
 	ipsw extract --files --pattern '.*(C-4377__s-B2/|bluetooth/BCM4377B2).*' \
 	    -o $(IBOOT)/ios-root $(IPSW_FILE)
@@ -235,7 +237,7 @@ $(IBOOT)/bcmfw.cpio: tools/bcmfw.py | $(IBOOT)
 TICKET := $(IBOOT)/apticket.im4m
 
 ticket: | $(IBOOT)
-	@test -n "$(TICKET_IPSW)" || { echo "set TICKET_IPSW=<a signed .ipsw>"; exit 1; }
+	$(call need,$(TICKET_IPSW),TICKET_IPSW=<a signed .ipsw>)
 	rm -rf $(IBOOT)/tss
 	idevicerestore -t -C $(IBOOT)/tss $(TICKET_IPSW)
 	python3 -c 'import gzip, plistlib, sys; \
@@ -244,7 +246,7 @@ ticket: | $(IBOOT)
 
 # The GPU coprocessor's firmware, sent with the firmware command.
 $(IBOOT)/gfx.img4: $(TICKET) | $(IBOOT)
-	@test -n "$(GFX_IM4P)" || { echo "set IPSW=<unpacked ipsw dir>"; exit 1; }
+	$(call need,$(GFX_IM4P),IPSW=<unpacked ipsw dir>)
 	ipsw img4 create --im4p $(GFX_IM4P) --im4m $(TICKET) --output $@
 
 $(IBOOT)/empty_trustcache.bin: | $(IBOOT)
@@ -281,10 +283,11 @@ $(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init
 	{ gzip -dc $(INITRAMFS); cat $(FW_CPIOS); \
 	  cd tools/initramfs && echo init | cpio -o -H newc -R 0:0 2>/dev/null; } | gzip -9 > $@
 
+# $(call payload,M1N1 BUILD): m1n1, bootargs, DT, kernel, initramfs
+payload = { cat $(1); echo 'chosen.bootargs=$(BOOTARGS)'; cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); }
+
 $(KERNELCACHE): $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
-	{ cat $(M1N1); \
-	  echo 'chosen.bootargs=$(BOOTARGS)'; \
-	  cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); } > $(MACHO)
+	$(call payload,$(M1N1)) > $(MACHO)
 	ipsw img4 create --input $(MACHO) --type rkrn --compress lzss \
 	    --extra $(MONITOR) --im4m $(IM4M) --output $@
 	@echo "built $@ ($$(stat -c%s $@) bytes)"
@@ -297,9 +300,7 @@ BOOT_PART := 65f10032-02c6-4a7b-8623-373969fc66c4
 bootbin: $(IBOOT)/boot.bin $(IBOOT)/kernelcache-chainload.img4
 
 $(IBOOT)/boot.bin: $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
-	{ cat $(M1N1_SRC)/build/m1n1.bin; \
-	  echo 'chosen.bootargs=$(BOOTARGS)'; \
-	  cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); } > $@
+	$(call payload,$(M1N1_SRC)/build/m1n1.bin) > $@
 
 $(IBOOT)/kernelcache-chainload.img4: $(M1N1) FORCE | $(IBOOT)
 	{ cat $(M1N1); echo 'chainload=$(BOOT_PART);*'; } > $(IBOOT)/chainload.macho
@@ -391,7 +392,7 @@ $(WL_SCANNER):
 	    -Dlibraries=false -Ddocumentation=false -Dtests=false -Ddtd_validation=false
 	ninja -C $(WL_DIR)/build install
 
-$(ALPINE)/rootfs.tar: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC) $(WL_SCANNER) tools/cl-test.c tools/gl-test.c FORCE | $(ALPINE)/rootfs
+$(ALPINE)/rootfs.tar: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC) $(WL_SCANNER) tools/cl-test.c FORCE | $(ALPINE)/rootfs
 	$(HOST_PATH) ninja -C $(MESA_SRC)/build src/compiler/clc/mesa_clc src/asahi/clc/asahi_clc \
 	    src/compiler/spirv/vtn_bindgen2
 	test -d $(MESA_A12) || $(HOST_PATH) meson setup $(MESA_A12) $(MESA_SRC) \
@@ -405,8 +406,6 @@ $(ALPINE)/rootfs.tar: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC)
 	DESTDIR=$(abspath $(ALPINE)/rootfs) meson install -C $(MESA_A12) --no-rebuild --quiet --strip
 	PATH=$(LLVM_DIR)/bin:$$PATH $(A12_CC) -O2 -Wall -o $(ALPINE)/rootfs/usr/bin/cl-test \
 	    tools/cl-test.c -lOpenCL
-	PATH=$(LLVM_DIR)/bin:$$PATH $(A12_CC) -O2 -Wall -o $(ALPINE)/rootfs/usr/bin/gl-test \
-	    -I$(ALPINE)/rootfs/usr/include -L$(ALPINE)/rootfs/usr/lib tools/gl-test.c -lEGL -lGLESv2
 	tar -C $(ALPINE)/rootfs --owner=0 --group=0 -cf $@ .
 
 clean:

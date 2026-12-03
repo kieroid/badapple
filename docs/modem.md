@@ -72,7 +72,7 @@ then `sprintf_s: Runtime violation` and `ps_cdma/cp/ps/psw/pswconv.c, line
 failed`.
 
 Not the cause: open or closed pipes, iosm's sleep and feature set messages
-(`rt_msgs=0`), the StartAck hardware config.
+(skipped in a test build), the StartAck hardware config.
 
 The CDMA switches are NV items (`cdma_support`, `cdma_config` and others),
 but the `static.nvm` payload is compressed or encrypted, so it cannot be

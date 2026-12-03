@@ -30,10 +30,10 @@ index 3268dc237..1ead880e5 100644
  obj-y += bmi323/
 diff --git a/drivers/iio/imu/bmi282.c b/drivers/iio/imu/bmi282.c
 new file mode 100644
-index 000000000..5bd9b8362
+index 000000000..4bc1f3308
 --- /dev/null
 +++ b/drivers/iio/imu/bmi282.c
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,174 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Bosch BMI282, Apple's variant of the BMI262 accelerometer and gyroscope,
@@ -49,7 +49,6 @@ index 000000000..5bd9b8362
 +#include <linux/spi/spi.h>
 +
 +#define BMI282_REG_ID		0x00	/* 0xe4 */
-+#define BMI282_REG_REV		0x01	/* 0x08 BMI262, 0x0c BMI282 */
 +#define BMI282_REG_ENABLE	0x17	/* 0x10 accel, 0x20 gyro */
 +#define BMI282_REG_ACCEL	0x1f	/* X, Y, Z, s16 LE */
 +#define BMI282_REG_GYRO		0x25	/* X, Y, Z, s16 LE */

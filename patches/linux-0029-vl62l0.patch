@@ -30,10 +30,10 @@ index 4352833dd..9d0db8742 100644
  
 diff --git a/drivers/iio/proximity/vl62l0.c b/drivers/iio/proximity/vl62l0.c
 new file mode 100644
-index 000000000..59e5f6d33
+index 000000000..42a441cc3
 --- /dev/null
 +++ b/drivers/iio/proximity/vl62l0.c
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,345 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * ST VL62L0, the time of flight proximity sensor ("Doppler") behind the AOP
@@ -120,13 +120,8 @@ index 000000000..59e5f6d33
 +	int i, ret = 0;
 +
 +	for (i = 0; i < n && !ret; i++) {
-+		ret = vl62l0_w(c, 0x2d, (addr + i) >> 2);
-+		if (!ret)
-+			ret = vl62l0_w(c, 0x2e, 0);
-+		if (!ret)
-+			ret = vl62l0_w(c, 0x2e, 1);
-+		if (!ret)
-+			ret = vl62l0_read(c, 0x2f, word, 4);
++		ret = vl62l0_w(c, 0x2d, (addr + i) >> 2) ?: vl62l0_w(c, 0x2e, 0) ?:
++		      vl62l0_w(c, 0x2e, 1) ?: vl62l0_read(c, 0x2f, word, 4);
 +		val[i] = word[(addr + i) & 3];
 +	}
 +	return ret;
@@ -155,9 +150,8 @@ index 000000000..59e5f6d33
 +	u32 v = 0;
 +	int i, ret;
 +
-+	ret = vl62l0_write(c, 0x6d, search, 2);
-+	if (!ret)
-+		ret = vl62l0_vcsel_reading(c, step, base, &v);
++	ret = vl62l0_write(c, 0x6d, search, 2) ?:
++	      vl62l0_vcsel_reading(c, step, base, &v);
 +	if (v > VL62L0_VCSEL_TARGET) {
 +		/* down until at or under, then one back up */
 +		for (i = 0; !ret && v > VL62L0_VCSEL_TARGET && step > base && i < 10; i++)
@@ -167,10 +161,15 @@ index 000000000..59e5f6d33
 +		for (i = 0; !ret && v < VL62L0_VCSEL_TARGET && step < VL62L0_VCSEL_MAX && i < 10; i++)
 +			ret = vl62l0_vcsel_reading(c, ++step, base, &v);
 +	}
-+	if (!ret)
-+		ret = vl62l0_write(c, 0x6d, run, 2);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x66, step);
++	return ret ?: vl62l0_write(c, 0x6d, run, 2) ?: vl62l0_w(c, 0x66, step);
++}
++
++static int vl62l0_seq(struct i2c_client *c, const u8 (*seq)[2], int n)
++{
++	int i, ret = 0;
++
++	for (i = 0; i < n && !ret; i++)
++		ret = vl62l0_w(c, seq[i][0], seq[i][1]);
 +	return ret;
 +}
 +
@@ -181,54 +180,35 @@ index 000000000..59e5f6d33
 +		{ 0x16, 0x04 }, { 0x03, 0x06 }, { 0x75, 0 }, { 0xc1, 0 },
 +		/* oscillator on, FUN_0107e9c0 */
 +		{ 0x71, 0 }, { 0x14, 1 }, { 0x0c, 0x0e }, { 0xc5, 1 },
-+	};
-+	u8 id, rev, cal[18], spad[6], cnt, b[20], spads[18] = { 0 }, sel, st[2];
++	}, nvm_close[][2] = { { 0x26, 0 }, { 0x27, 0 }, { 0x05, 9 } },
++	   spad_tail[][2] = { { 0x0f, 0x90 }, { 0x35, 7 }, { 0x05, 1 } };
++	u8 id, rev, cal[18], spad[6], cnt, b[20], spads[18] = { 0 }, good[18] = { 0 };
++	u8 sel, st[2], base;
 +	int i, n, ret;
 +
 +	ret = vl62l0_write(c, 0x10, zero, 2);
-+	if (ret)
-+		return ret;
 +	usleep_range(70, 100);
-+	ret = vl62l0_w(c, 0x04, 0x18);
-+	if (!ret)
-+		ret = vl62l0_read(c, 0, &id, 1);
++	ret = ret ?: vl62l0_w(c, 0x04, 0x18) ?: vl62l0_read(c, 0, &id, 1);
 +	if (ret)
 +		return ret;
 +	if (id != VL62L0_ID)
 +		return -ENODEV;
-+	for (i = 0; i < ARRAY_SIZE(reset) && !ret; i++)
-+		ret = vl62l0_w(c, reset[i][0], reset[i][1]);
++	ret = vl62l0_seq(c, reset, ARRAY_SIZE(reset));
 +	usleep_range(20, 50);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x09, 0x1a);
++	ret = ret ?: vl62l0_w(c, 0x09, 0x1a);
 +	usleep_range(100, 150);
 +
 +	/* NVM window open, FUN_0107eab8 */
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x05, 4);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x27, 1);
++	ret = ret ?: vl62l0_w(c, 0x05, 4) ?: vl62l0_w(c, 0x27, 1);
 +	usleep_range(50, 100);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x26, 1);
-+	if (!ret)
-+		ret = vl62l0_nvm(c, 0x0a, &rev, 1);
-+	if (!ret)
-+		ret = vl62l0_nvm(c, 0x24, cal, sizeof(cal));
-+	if (!ret)
-+		ret = vl62l0_nvm(c, 0x36, spad, sizeof(spad));
-+	if (!ret)
-+		ret = vl62l0_nvm(c, 0x43, &sel, 1);
-+	if (!ret)
-+		ret = vl62l0_nvm(c, rev < 0x27 ? 0x58 : 0x45, &cnt, 1);
-+	if (!ret)
-+		ret = vl62l0_nvm(c, 0x3c, b, sizeof(b));
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x26, 0);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x27, 0);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x05, 9);
++	ret = ret ?: vl62l0_w(c, 0x26, 1) ?:
++	      vl62l0_nvm(c, 0x0a, &rev, 1) ?:
++	      vl62l0_nvm(c, 0x24, cal, sizeof(cal)) ?:
++	      vl62l0_nvm(c, 0x36, spad, sizeof(spad)) ?:
++	      vl62l0_nvm(c, 0x43, &sel, 1) ?:
++	      vl62l0_nvm(c, rev < 0x27 ? 0x58 : 0x45, &cnt, 1) ?:
++	      vl62l0_nvm(c, 0x3c, b, sizeof(b)) ?:
++	      vl62l0_seq(c, nvm_close, ARRAY_SIZE(nvm_close));
 +	if (ret)
 +		return ret;
 +
@@ -236,61 +216,41 @@ index 000000000..59e5f6d33
 +	 * SPAD map, FUN_010776c4: the NVM marks good SPADs in a 6-byte group
 +	 * per bank; take the first cnt good ones in the firmware's order.
 +	 */
-+	{
-+		u8 good[18] = { 0 };
++	memcpy(good, spad, 6);
++	sel >>= 6;
++	if (sel && sel < 3)
++		for (i = 0; i < 6; i++)
++			good[sel * 6 + i] = ~spad[i];
++	for (i = 0, n = 0; i < ARRAY_SIZE(vl62l0_spads) && n < cnt; i++) {
++		u8 s = vl62l0_spads[i];
 +
-+		memcpy(good, spad, 6);
-+		sel >>= 6;
-+		if (sel && sel < 3)
-+			for (i = 0; i < 6; i++)
-+				good[sel * 6 + i] = ~spad[i];
-+		for (i = 0, n = 0; i < ARRAY_SIZE(vl62l0_spads) && n < cnt; i++) {
-+			u8 s = vl62l0_spads[i];
-+
-+			if (good[6 + (s >> 3)] & BIT(s & 7)) {
-+				spads[s >> 3] |= BIT(s & 7);
-+				n++;
-+			}
++		if (good[6 + (s >> 3)] & BIT(s & 7)) {
++			spads[s >> 3] |= BIT(s & 7);
++			n++;
 +		}
 +	}
 +	for (i = 0; i < sizeof(cal); i++)
 +		cal[i] = ~cal[i];
 +
-+	ret = vl62l0_write(c, 0x4e, spads, 6);
-+	if (!ret)
-+		ret = vl62l0_write(c, 0x48, spads + 6, 6);
-+	if (!ret)
-+		ret = vl62l0_write(c, 0x54, spads + 12, 6);
-+	if (!ret)
-+		ret = vl62l0_write(c, 0x36, cal, sizeof(cal));
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x34, rev < 0x25 ? b[4] : b[14]);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x0f, 0x90);
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x35, 7);
-+
-+	/* self check, FUN_0107ee30 */
-+	if (!ret)
-+		ret = vl62l0_w(c, 0x05, 1);
++	/* then the self check, FUN_0107ee30 */
++	ret = vl62l0_write(c, 0x4e, spads, 6) ?:
++	      vl62l0_write(c, 0x48, spads + 6, 6) ?:
++	      vl62l0_write(c, 0x54, spads + 12, 6) ?:
++	      vl62l0_write(c, 0x36, cal, sizeof(cal)) ?:
++	      vl62l0_w(c, 0x34, rev < 0x25 ? b[4] : b[14]) ?:
++	      vl62l0_seq(c, spad_tail, ARRAY_SIZE(spad_tail));
 +	usleep_range(750, 1000);
-+	if (!ret)
-+		ret = vl62l0_read(c, VL62L0_REG_STATUS, st, 2);
++	ret = ret ?: vl62l0_read(c, VL62L0_REG_STATUS, st, 2);
 +	if (ret)
 +		return ret;
 +	if ((st[0] & BIT(5)) && (st[1] & BIT(5)))
 +		return -EIO;
-+	ret = vl62l0_w(c, 0x05, 9);
-+
-+	for (i = 0; i < ARRAY_SIZE(vl62l0_config) && !ret; i++)
-+		ret = vl62l0_w(c, vl62l0_config[i][0], vl62l0_config[i][1]);
++	ret = vl62l0_w(c, 0x05, 9) ?:
++	      vl62l0_seq(c, vl62l0_config, ARRAY_SIZE(vl62l0_config));
 +	if (ret)
 +		return ret;
-+	{
-+		u8 base = b[6] > 7 ? b[6] >> 3 : 10;
-+
-+		return vl62l0_vcsel(c, base + (b[7] & 0x3f), base);
-+	}
++	base = b[6] > 7 ? b[6] >> 3 : 10;
++	return vl62l0_vcsel(c, base + (b[7] & 0x3f), base);
 +}
 +
 +static int vl62l0_scan(struct vl62l0_data *data, int *val)
