@@ -78,10 +78,10 @@ index 48d30bf61..2fd47771f 100644
  obj-$(CONFIG_DRM_BOCHS)			+= bochs.o
 diff --git a/drivers/gpu/drm/tiny/apple-h11p.c b/drivers/gpu/drm/tiny/apple-h11p.c
 new file mode 100644
-index 000000000..cd73b509c
+index 000000000..57068acda
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/apple-h11p.c
-@@ -0,0 +1,557 @@
+@@ -0,0 +1,583 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple H11P display pipe, as found on T8020
@@ -112,6 +112,7 @@ index 000000000..cd73b509c
 +
 +#include <drm/drm_atomic_helper.h>
 +#include <drm/drm_vblank.h>
++#include <drm/drm_vblank_helper.h>
 +#include <drm/drm_drv.h>
 +#include <drm/drm_print.h>
 +#include <drm/drm_fb_dma_helper.h>
@@ -263,24 +264,41 @@ index 000000000..cd73b509c
 +}
 +
 +/*
-+ * There is no vblank interrupt here yet, so nothing else will ever complete a
-+ * commit that asked for a flip event. Without this the first pan from fbcon
-+ * waits forever: the screen goes black, having flipped to a buffer nothing has
-+ * painted yet, and the boot stops there.
++ * There is no vblank interrupt here yet, so a 60 Hz timer stands in for it
++ * (DRM's vblank timer helpers). A flip's event goes out on the next tick.
++ * Sending it straight away, as this driver first did, let the compositor
++ * render the next frame at once and paced its frames by whenever the flips
++ * happened to land, which made animations stutter. The timer is not locked
++ * to the panel's refresh, so its phase drifts.
 + */
 +static void apple_h11p_send_event(struct drm_simple_display_pipe *pipe)
 +{
 +	struct drm_crtc *crtc = &pipe->crtc;
 +	struct drm_device *drm = crtc->dev;
++	struct drm_pending_vblank_event *event;
 +	unsigned long flags;
 +
 +	if (!crtc->state || !crtc->state->event)
 +		return;
 +
 +	spin_lock_irqsave(&drm->event_lock, flags);
-+	drm_crtc_send_vblank_event(crtc, crtc->state->event);
++	event = crtc->state->event;
 +	crtc->state->event = NULL;
++	if (drm_crtc_vblank_get(crtc) == 0)
++		drm_crtc_arm_vblank_event(crtc, event);
++	else
++		drm_crtc_send_vblank_event(crtc, event);
 +	spin_unlock_irqrestore(&drm->event_lock, flags);
++}
++
++static int apple_h11p_enable_vblank(struct drm_simple_display_pipe *pipe)
++{
++	return drm_crtc_vblank_helper_enable_vblank_timer(&pipe->crtc);
++}
++
++static void apple_h11p_disable_vblank(struct drm_simple_display_pipe *pipe)
++{
++	drm_crtc_vblank_helper_disable_vblank_timer(&pipe->crtc);
 +}
 +
 +static void apple_h11p_pipe_enable(struct drm_simple_display_pipe *pipe,
@@ -291,6 +309,7 @@ index 000000000..cd73b509c
 +
 +	apple_h11p_flip(h11p, plane_state);
 +	drm_panel_enable(h11p->panel);
++	drm_crtc_vblank_on(&pipe->crtc);
 +	apple_h11p_send_event(pipe);
 +}
 +
@@ -302,6 +321,7 @@ index 000000000..cd73b509c
 + */
 +static void apple_h11p_pipe_disable(struct drm_simple_display_pipe *pipe)
 +{
++	drm_crtc_vblank_off(&pipe->crtc);
 +	drm_panel_disable(to_h11p(pipe->crtc.dev)->panel);
 +}
 +
@@ -347,6 +367,8 @@ index 000000000..cd73b509c
 +	.disable = apple_h11p_pipe_disable,
 +	.update = apple_h11p_pipe_update,
 +	.check = apple_h11p_pipe_check,
++	.enable_vblank = apple_h11p_enable_vblank,
++	.disable_vblank = apple_h11p_disable_vblank,
 +	/*
 +	 * No .prepare_fb: the default waits on the implicit fence, which is
 +	 * all a contiguous buffer the hardware scans directly needs.
@@ -591,6 +613,10 @@ index 000000000..cd73b509c
 +					   apple_h11p_formats,
 +					   ARRAY_SIZE(apple_h11p_formats), NULL,
 +					   &h11p->connector);
++	if (ret)
++		return ret;
++
++	ret = drm_vblank_init(drm, 1);
 +	if (ret)
 +		return ret;
 +

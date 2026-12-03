@@ -31,6 +31,10 @@ and flips by writing the surface and committing. It needs
 `PD_FLAG_DEV_LINK_ON` on its power domains, or the panel goes black when
 simpledrm lets go.
 
+No vblank interrupt is known, so DRM's 60 Hz vblank timer completes flips.
+Completing them at commit, as the driver first did, let KWin pace frames by
+chance and animations stuttered. The timer is not locked to the panel.
+
 ```text
 disp0_busif -> disp0_fe -> disp0_be -> mipi_dsi
                                     -> disp0_gp0 -> disp0_gp1 -> disp0_ppp -> disp0_hilo
