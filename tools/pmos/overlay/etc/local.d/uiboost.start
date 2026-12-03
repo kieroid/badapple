@@ -1,0 +1,15 @@
+#!/bin/sh
+# Energy aware scheduling keeps light tasks on the E cores, a third of a P
+# core, and the UI stutters there. Clamp the login session's cgroups, which
+# elogind makes as they start, to at least 40% so their tasks prefer the P
+# cores (E capacity is 32%) and lift the P clock while they run.
+# ponytail: polls every 5 s; an elogind hook would do it at session start.
+(
+	while :; do
+		for g in /sys/fs/cgroup/c[0-9]*; do
+			[ "$(cat "$g/cpu.uclamp.min" 2>/dev/null)" = 0.00 ] &&
+				echo 40 > "$g/cpu.uclamp.min"
+		done
+		sleep 5
+	done
+) &

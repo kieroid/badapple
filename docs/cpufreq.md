@@ -48,6 +48,15 @@ Two zones, `pcpu-thermal` and `ecpu-thermal`: passive at 85 C, critical at
 105 C, cpufreq as the cooling device. A 10 C hysteresis keeps P between 67 and
 88 C under full load.
 
+## Scheduling
+
+EAS keeps light tasks on the E cores (capacity 330 of 1024), so KWin and
+plasmashell ran there while the P cores idled at 744 MHz, and the UI
+stuttered. `CONFIG_UCLAMP_TASK_GROUP` and the pmOS overlay's
+`/etc/local.d/uiboost.start` clamp each login session cgroup to at least 40%,
+which puts its tasks on P. The same overview animation then takes half the CPU
+time, and idle power did not measurably change.
+
 ## Boost
 
 Pstate 7 works by hand, 8 reads back as 7. Neither is in the OPP tables:
