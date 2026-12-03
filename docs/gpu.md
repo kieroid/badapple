@@ -36,6 +36,17 @@ Nothing throttles for heat. The driver pins the firmware's thermal and PPM
 limits: a low limit duty-cycles the GPU, 0 parks every job. 1098 MHz gets
 hot, so the top pstate defaults to 4 (740 MHz). `agx.max_pstate=6` lifts it.
 
+The firmware scales the clock with utilization (FUN_000123d8, hwdata A 0x788
+to 0x830), from pstate 1 when idle up to the top. The driver fills the
+controller from the ADT's `gpu-perf-*` values, with a 75% target instead of
+the ADT's 95%, which ramped too late for Plasma. hwdata A +0x820 is a demand
+override, not a limit: the driver used to set it, which held the GPU at the
+top pstate when idle. Idle draw fell by about 160 mW.
+
+The firmware can also power the GPU off when idle: RegionC +0x34 = 1, with
+an idle timer in ms at +0xb390. With 2 ms, as on M1, it cycled power between
+frames, Plasma crawled and the draw did not drop, so it stays off.
+
 All four cores take work: an OpenCL kernel's time steps up every 4 work
 groups. FMA throughput at 740 MHz is 239 GFLOPS with 8 chains per loop and
 310 with 32, 82% of the peak if each core has 64 FMA lanes. On pmOS, Rusticl needs

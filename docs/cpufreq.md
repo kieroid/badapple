@@ -78,3 +78,22 @@ states and still resumes.
 `hwmon` shows the SMC's USB input and battery rails (`VP0u`, `IQ0u`, `VQ0B`,
 `IQ0B`, 48.16 fixed point). Input power minus battery power is the phone's
 draw. The SMC has no `PSTR`.
+
+Measured 2026-12-03 on Plasma Mobile, Wi-Fi up:
+
+| state | draw |
+|---|---|
+| screen on, idle | about 1.35 W |
+| screen off (DPMS) | about 1.25 W |
+| screen off, Plasma stopped | about 1.25 W |
+| screen off, CPUs capped to the lowest pstate | about 1.25 W |
+| screen off, display plane disabled (no scanout) | about 1.2 W |
+| s2idle | about 0.85 W, from battery energy over 10 minutes |
+
+So the draw is SoC baseline, not software: the CPUs, scanout and userspace
+cost little. Every PMGR domain the DT does not use is already off; `gfx`,
+the display pipe, `ans2`, the DRAM controllers (`mcc`, `dcs0` to `dcs3`) and
+`pmp` stay on. Suspects: the GPU never powering down when idle (its firmware
+wakes 125 times a second), and DRAM and the fabric staying at full speed with
+nothing driving their DVFS (on iOS that is the PMP). These numbers predate
+GPU DVFS, which took about 160 mW off idle (see [gpu.md](gpu.md#power)).
