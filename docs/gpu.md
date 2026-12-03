@@ -36,6 +36,11 @@ Nothing throttles for heat. The driver pins the firmware's thermal and PPM
 limits: a low limit duty-cycles the GPU, 0 parks every job. 1098 MHz gets
 hot, so the top pstate defaults to 4 (740 MHz). `agx.max_pstate=6` lifts it.
 
+All four cores take work: an OpenCL kernel's time steps up every 4 work
+groups. FMA throughput at 740 MHz is 239 GFLOPS with 8 chains per loop and
+310 with 32, 82% of the peak if each core has 64 FMA lanes. On pmOS, Rusticl needs
+`RUSTICL_ENABLE=asahi`.
+
 ## Init block
 
 EP 0x20, `0x81 << 48 | addr`, points at u64s:

@@ -6,15 +6,17 @@
 # the ramdisk. Needs sudo to read the root-owned chroot.
 set -e
 UI=${1:-plasma}
+# our Rusticl links clang and the SPIR-V translator; the loader finds it
+OPENCL=clang22-libs,spirv-llvm-translator-libs,opencl-icd-loader
 case $UI in
 plasma)
 	PMB_UI=plasma-mobile
 	# a terminal, a file manager and a browser for WebGL, not the full app set;
 	# polkit-elogind-libs, or polkit asks for admin to suspend
-	INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,polkit-elogind-libs" ;;
+	INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,polkit-elogind-libs,$OPENCL" ;;
 phosh)
 	PMB_UI=phosh
-	INSTALL_ARGS= ;;
+	INSTALL_ARGS="--add $OPENCL" ;;
 *)
 	echo "usage: $0 [plasma|phosh]" >&2
 	exit 1 ;;
