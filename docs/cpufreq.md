@@ -86,7 +86,7 @@ Measured 2026-12-03 on Plasma Mobile, Wi-Fi up, before GPU DVFS took about
 |---|---|
 | screen on, idle | 1.35 W |
 | screen off | 1.25 W, the same with Plasma stopped or the CPUs at the lowest pstate |
-| screen off, display plane disabled | 1.2 W |
+| screen off, display plane disabled | 1.2 W. The driver does this now; a later A/B gave 130 to 150 mW |
 | s2idle | 0.85 W, from battery energy over 10 minutes |
 
 So the draw is SoC baseline, not software. Every PMGR domain the DT does not

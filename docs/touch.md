@@ -66,7 +66,8 @@ in its own transfer.
 The im4p holds a plist of steps: `Binary` and `Property` write data,
 `ReadModifyWrite` and `Poll` touch registers, default calibration included.
 `tools/mtfw.py` turns it into 40 ops, 393 KB, at
-`/lib/firmware/apple/d331p-mtfw.bin`. Replay takes 2.6 s.
+`/lib/firmware/apple/d331p-mtfw.bin`. Replay takes 1.1 s at 10 MHz, the
+speed in the ADT `reg` (0x2710 kHz), and 2.6 s at 4 MHz.
 
 ## HIDSPI
 
@@ -90,7 +91,7 @@ inverted.
 
 Suspend and unbind undo the power up: reset, clock off, analog rails off,
 pulldown on. Resume powers up and replays the firmware from a work item, so
-touch is back about 3 s after the screen.
+touch is back within a second of the screen.
 
 After running its firmware, the chip ignores the bootloader on the next power
 up (the first write gets `ack 0000`) and answers on the one after. Back to

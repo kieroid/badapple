@@ -91,7 +91,7 @@ XS Max unless it says XR.
    nothing scales DRAM and the fabric. See [cpufreq.md](cpufreq.md#power).
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
-4. Touch has no force sensor, and takes about 3 s to come back after resume.
+4. Touch has no force sensor.
 5. GPU render targets live in memory (tilebuffer stores unknown), so blending
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.

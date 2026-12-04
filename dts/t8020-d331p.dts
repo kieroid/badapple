@@ -118,7 +118,8 @@
 	touchscreen@0 {
 		compatible = "apple,t8020-multitouch";
 		reg = <0>;
-		spi-max-frequency = <4000000>;
+		/* iOS's, from the ADT reg; 4 MHz made resume take 3 s */
+		spi-max-frequency = <10000000>;
 		/* Low while the controller has data, "touch" in the ADT. */
 		interrupts-extended = <&pinctrl_aop 19 IRQ_TYPE_LEVEL_LOW>;
 		reset-gpios = <&pinctrl_ap 5 1>;

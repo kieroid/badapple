@@ -13,7 +13,7 @@ GenPipe starts at 0x50000, 0x8000 per plane.
 
 | offset | what |
 |---|---|
-| 0x50004 | bit 31 enabled |
+| 0x50004 | bit 31 enabled. Cleared with the screen off: the fetch costs ~140 mW |
 | 0x5001c | format word |
 | 0x50030 | surface address, low 32 bits |
 | 0x50060 | stride |

@@ -78,10 +78,10 @@ index 48d30bf61..2fd47771f 100644
  obj-$(CONFIG_DRM_BOCHS)			+= bochs.o
 diff --git a/drivers/gpu/drm/tiny/apple-h11p.c b/drivers/gpu/drm/tiny/apple-h11p.c
 new file mode 100644
-index 000000000..a45127c8f
+index 000000000..a60dbc4d0
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/apple-h11p.c
-@@ -0,0 +1,623 @@
+@@ -0,0 +1,640 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple H11P display pipe, as found on T8020
@@ -129,6 +129,7 @@ index 000000000..a45127c8f
 +
 +/* The plane fetch unit, which Apple calls GenPipe. Instances are 0x8000 apart. */
 +#define GP_BASE			0x50000
++#define GP_CTRL			(GP_BASE + 0x004)
 +#define GP_FORMAT		(GP_BASE + 0x01c)
 +#define GP_SURFACE		(GP_BASE + 0x030)
 +#define GP_STRIDE		(GP_BASE + 0x060)
@@ -137,6 +138,7 @@ index 000000000..a45127c8f
 +
 +/* What the kext writes to commit a plane: which planes changed, plus bit 8. */
 +#define GP_COMMIT_PLANE0	0x101
++#define GP_CTRL_ENABLE		BIT(31)
 +
 +/*
 + * The hardware masks both addresses to 64 bytes, and the stride has to be a
@@ -333,12 +335,26 @@ index 000000000..a45127c8f
 +	return IRQ_HANDLED;
 +}
 +
++/*
++ * A blank screen still has the pipe fetching the whole framebuffer 60 times a
++ * second. Stopping the plane saves about 140 mW with the screen off.
++ */
++static void apple_h11p_scanout(struct apple_h11p *h11p, bool on)
++{
++	u32 ctrl = readl(h11p->read + GP_CTRL);
++
++	writel(on ? ctrl | GP_CTRL_ENABLE : ctrl & ~GP_CTRL_ENABLE,
++	       h11p->write + GP_CTRL);
++	writel(GP_COMMIT_PLANE0, h11p->write + GP_COMMIT);
++}
++
 +static void apple_h11p_pipe_enable(struct drm_simple_display_pipe *pipe,
 +				   struct drm_crtc_state *crtc_state,
 +				   struct drm_plane_state *plane_state)
 +{
 +	struct apple_h11p *h11p = to_h11p(pipe->crtc.dev);
 +
++	apple_h11p_scanout(h11p, true);
 +	apple_h11p_flip(h11p, plane_state);
 +	drm_panel_enable(h11p->panel);
 +	drm_crtc_vblank_on(&pipe->crtc);
@@ -346,15 +362,16 @@ index 000000000..a45127c8f
 +}
 +
 +/*
-+ * The pipe keeps scanning out, since blanking it needs the run mode
-+ * registers, which are not mapped. Turning the panel off is what makes the
-+ * screen go dark when the compositor blanks it. Without this the last frame
-+ * stays lit and the phone looks frozen.
++ * Turning the panel off is what makes the screen go dark when the compositor
++ * blanks it. Without it the last frame stays lit and the phone looks frozen.
 + */
 +static void apple_h11p_pipe_disable(struct drm_simple_display_pipe *pipe)
 +{
++	struct apple_h11p *h11p = to_h11p(pipe->crtc.dev);
++
 +	drm_crtc_vblank_off(&pipe->crtc);
-+	drm_panel_disable(to_h11p(pipe->crtc.dev)->panel);
++	drm_panel_disable(h11p->panel);
++	apple_h11p_scanout(h11p, false);
 +}
 +
 +static void apple_h11p_pipe_update(struct drm_simple_display_pipe *pipe,
