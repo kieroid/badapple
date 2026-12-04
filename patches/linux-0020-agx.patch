@@ -49,10 +49,10 @@ index 000000000..5b8b471d7
 +agx-y := agx_drv.o agx_fw.o agx_vm.o
 diff --git a/drivers/gpu/drm/agx/agx.h b/drivers/gpu/drm/agx/agx.h
 new file mode 100644
-index 000000000..7a783fe98
+index 000000000..be19a29c8
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx.h
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,112 @@
 +/* SPDX-License-Identifier: GPL-2.0-only OR MIT */
 +/*
 + * Apple A12 GPU (AGX G11P). The firmware's structures are described in the
@@ -131,6 +131,7 @@ index 000000000..7a783fe98
 +	u64 fence_ctx, fence_seqno;
 +	struct dma_fence *active;
 +	u32 active_stamp, active_value;
++	u64 *ts_end;	/* the active job's end timestamp, written as it signals */
 +
 +	struct mutex ctx_lock;
 +	unsigned long ctx_used[BITS_TO_LONGS(AGX_NR_CTX)];
@@ -166,10 +167,10 @@ index 000000000..7a783fe98
 +#endif
 diff --git a/drivers/gpu/drm/agx/agx_drv.c b/drivers/gpu/drm/agx/agx_drv.c
 new file mode 100644
-index 000000000..bb19c5842
+index 000000000..38c8feb64
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx_drv.c
-@@ -0,0 +1,776 @@
+@@ -0,0 +1,856 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
 + * DRM driver for the Apple A12 GPU (AGX G11P). It speaks the
@@ -178,8 +179,8 @@ index 000000000..bb19c5842
 + *  - USC addresses are relative to AGX_USC_BASE, which the firmware loads
 + *    for every context, so queues must use it as usc_exec_base.
 + *  - No helper programs, or layered or very large renders yet.
-+ *    Sampler heaps and timestamps are accepted and ignored; timestamp
-+ *    objects are only kept so that Mesa can bind them.
++ *    Sampler heaps are accepted and ignored. Timestamps are the CPU's
++ *    ktime in ns as the job starts and as its fence signals.
 + *  - Each compute or render command is one scheduler job. Every queue is an entity
 + *    on the one scheduler, which runs one job at a time, so the commands
 + *    of a submit run in order. In-syncs gate the first, out-syncs get the
@@ -215,11 +216,19 @@ index 000000000..bb19c5842
 +	struct drm_sched_entity entity;
 +};
 +
++/* A timestamp target, mapped from submit until the job is freed. */
++struct agx_ts {
++	struct drm_gem_object *obj;
++	struct iosys_map map;
++	u32 offset;
++};
++
 +struct agx_job {
 +	struct drm_sched_job base;
 +	struct agx_vm *vm;
 +	u64 stream;
 +	struct drm_asahi_cmd_render *render;	/* or a compute stream */
++	struct agx_ts ts[2];			/* start, end */
 +};
 +
 +#define to_job(j) container_of(j, struct agx_job, base)
@@ -574,7 +583,8 @@ index 000000000..bb19c5842
 + * hints and are skipped. Returns the number of commands.
 + */
 +static int agx_walk(const u8 *cmdbuf, u32 size, u64 *streams,
-+		    const struct drm_asahi_cmd_render **renders)
++		    const struct drm_asahi_cmd_render **renders,
++		    struct drm_asahi_timestamps *ts)
 +{
 +	u32 o = 0, n = 0;
 +
@@ -596,13 +606,19 @@ index 000000000..bb19c5842
 +				return -EINVAL;
 +			if (n == MAX_COMMANDS)
 +				return -EINVAL;
++			ts[n] = c.ts;
 +			streams[n++] = c.cdm_ctrl_stream_base;
 +			break;
 +		case DRM_ASAHI_CMD_RENDER:
 +			if (h.size != sizeof(**renders) || n == MAX_COMMANDS ||
 +			    agx_fw_render_check((const void *)(cmdbuf + o)))
 +				return -EINVAL;
-+			renders[n++] = (const void *)(cmdbuf + o);
++			renders[n] = (const void *)(cmdbuf + o);
++			ts[n].start = renders[n]->ts_vtx.start.handle ?
++				      renders[n]->ts_vtx.start : renders[n]->ts_frag.start;
++			ts[n].end = renders[n]->ts_frag.end.handle ?
++				    renders[n]->ts_frag.end : renders[n]->ts_vtx.end;
++			n++;
 +			break;
 +		case DRM_ASAHI_SET_VERTEX_ATTACHMENTS:
 +		case DRM_ASAHI_SET_FRAGMENT_ATTACHMENTS:
@@ -655,8 +671,50 @@ index 000000000..bb19c5842
 +	}
 +}
 +
++static int agx_ts_get(struct agx_file *af, const struct drm_asahi_timestamp *t,
++		      struct agx_ts *ts)
++{
++	struct drm_gem_object *obj;
++	int ret;
++
++	if (!t->handle)
++		return 0;
++	xa_lock(&af->objects);
++	obj = xa_load(&af->objects, t->handle);
++	if (obj)
++		drm_gem_object_get(obj);
++	xa_unlock(&af->objects);
++	if (!obj)
++		return -ENOENT;
++	if (t->offset % 8 || t->offset >= obj->size) {
++		drm_gem_object_put(obj);
++		return -EINVAL;
++	}
++	ret = drm_gem_vmap(obj, &ts->map);
++	if (ret) {
++		drm_gem_object_put(obj);
++		return ret;
++	}
++	ts->obj = obj;
++	ts->offset = t->offset;
++	return 0;
++}
++
++static u64 *agx_ts_ptr(struct agx_ts *ts)
++{
++	return ts->obj ? ts->map.vaddr + ts->offset : NULL;
++}
++
 +static void agx_job_free(struct agx_job *job)
 +{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(job->ts); i++) {
++		if (job->ts[i].obj) {
++			drm_gem_vunmap(job->ts[i].obj, &job->ts[i].map);
++			drm_gem_object_put(job->ts[i].obj);
++		}
++	}
 +	drm_sched_job_cleanup(&job->base);
 +	agx_vm_job_end(job->vm);
 +	kfree(job->render);
@@ -672,6 +730,7 @@ index 000000000..bb19c5842
 +	struct agx_out *outs = NULL;
 +	struct dma_fence *done;
 +	const struct drm_asahi_cmd_render **renders = NULL;
++	struct drm_asahi_timestamps *ts = NULL;
 +	struct agx_queue *q;
 +	u64 *streams;
 +	u8 *cmdbuf;
@@ -686,8 +745,9 @@ index 000000000..bb19c5842
 +		return PTR_ERR(cmdbuf);
 +	streams = kcalloc(MAX_COMMANDS, sizeof(*streams), GFP_KERNEL);
 +	renders = kcalloc(MAX_COMMANDS, sizeof(*renders), GFP_KERNEL);
++	ts = kcalloc(MAX_COMMANDS, sizeof(*ts), GFP_KERNEL);
 +	outs = kcalloc(args->out_sync_count, sizeof(*outs), GFP_KERNEL);
-+	if (!streams || !renders || (args->out_sync_count && !outs)) {
++	if (!streams || !renders || !ts || (args->out_sync_count && !outs)) {
 +		ret = -ENOMEM;
 +		goto out_free;
 +	}
@@ -700,7 +760,7 @@ index 000000000..bb19c5842
 +			goto out_free;
 +		}
 +	}
-+	n = ret = agx_walk(cmdbuf, args->cmdbuf_size, streams, renders);
++	n = ret = agx_walk(cmdbuf, args->cmdbuf_size, streams, renders, ts);
 +	if (ret < 0)
 +		goto out_free;
 +	ret = agx_get_outs(file, syncs + args->in_sync_count, args->out_sync_count, outs);
@@ -728,6 +788,11 @@ index 000000000..bb19c5842
 +		}
 +		jobs[i]->vm = agx_vm_job_start(q->vm);
 +		jobs[i]->stream = streams[i];
++		ret = agx_ts_get(af, &ts[i].start, &jobs[i]->ts[0]);
++		if (!ret)
++			ret = agx_ts_get(af, &ts[i].end, &jobs[i]->ts[1]);
++		if (ret)
++			goto out_jobs;
 +		if (renders[i]) {
 +			jobs[i]->render = kmemdup(renders[i], sizeof(*renders[i]), GFP_KERNEL);
 +			if (!jobs[i]->render) {
@@ -778,6 +843,7 @@ index 000000000..bb19c5842
 +out_free:
 +	kfree(syncs);
 +	kfree(outs);
++	kfree(ts);
 +	kfree(renders);
 +	kfree(streams);
 +	kfree(cmdbuf);
@@ -786,9 +852,24 @@ index 000000000..bb19c5842
 +
 +static struct dma_fence *agx_run_job(struct drm_sched_job *sj)
 +{
++	struct agx_device *agx = container_of(sj->sched, struct agx_device, sched);
 +	struct agx_job *job = to_job(sj);
++	u64 *start = agx_ts_ptr(&job->ts[0]);
++	struct dma_fence *fence;
 +
-+	return agx_vm_run(job->vm, job->stream, job->render);
++	if (start)
++		WRITE_ONCE(*start, ktime_get_ns());
++	/* The previous job has signalled, so nothing reads ts_end now. */
++	spin_lock_irq(&agx->fence_lock);
++	agx->ts_end = agx_ts_ptr(&job->ts[1]);
++	spin_unlock_irq(&agx->fence_lock);
++	fence = agx_vm_run(job->vm, job->stream, job->render);
++	if (IS_ERR(fence)) {
++		spin_lock_irq(&agx->fence_lock);
++		agx->ts_end = NULL;
++		spin_unlock_irq(&agx->fence_lock);
++	}
++	return fence;
 +}
 +
 +/*
@@ -948,10 +1029,10 @@ index 000000000..bb19c5842
 +MODULE_LICENSE("Dual MIT/GPL");
 diff --git a/drivers/gpu/drm/agx/agx_fw.c b/drivers/gpu/drm/agx/agx_fw.c
 new file mode 100644
-index 000000000..50c36ea8f
+index 000000000..b6b83d642
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx_fw.c
-@@ -0,0 +1,1140 @@
+@@ -0,0 +1,1145 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
 + * AGX G11P firmware: boot, init block, the compute queue and jobs.
@@ -1859,6 +1940,10 @@ index 000000000..50c36ea8f
 +		dma_rmb();
 +		fence = agx->active;
 +		agx->active = NULL;
++		if (agx->ts_end) {
++			WRITE_ONCE(*agx->ts_end, ktime_get_ns());
++			agx->ts_end = NULL;
++		}
 +		dma_fence_signal_locked(fence);
 +	}
 +	spin_unlock_irqrestore(&agx->fence_lock, flags);
@@ -1927,6 +2012,7 @@ index 000000000..50c36ea8f
 +	spin_lock_irq(&agx->fence_lock);
 +	fence = agx->active;
 +	agx->active = NULL;
++	agx->ts_end = NULL;
 +	if (fence) {
 +		dma_fence_set_error(fence, -ETIMEDOUT);
 +		dma_fence_signal_locked(fence);

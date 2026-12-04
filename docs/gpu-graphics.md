@@ -27,7 +27,7 @@ G13's: G11 reads G13's bit 8 as half of the fragment shader.
 |---|---|
 | 0xc0000 | varying counts, 32 and 16 bit, sent with the vertex state |
 | 0x180 | fragment shader: counts, `pipeline \| ceil(regs/8) << 2`, varying table, varying count |
-| 0x20000 | output select, bit 16 set, 31:24 the point size's word plus one |
+| 0x20000 | output select, bit 16 set, 31:24 the point size's word plus one, or the UVS size with clip distances |
 | 0x1f | fragment control, front face, front stencil, back face, back stencil |
 | 0xc00 \| (n - 1) << 12 | region clips, viewports, no viewport control word |
 | 0x210000 | W clamp (1e-20), cull |

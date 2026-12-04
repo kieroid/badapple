@@ -156,7 +156,7 @@ with head + 1.
 | name | `asahi`, so Mesa picks it up |
 | imports | dma-bufs mapped for the GPU, for scanout |
 | binds | a bind over existing mappings replaces them and splits what it cuts |
-| timestamps | reported in ns, not written |
+| timestamps | the CPU's ktime in ns, written when a job starts and just before its fence signals. Mesa waits on the value, so unwritten ones lost the device |
 | ignored | sampler heaps |
 | missing | helper programs, more than one render in flight |
 

@@ -2696,7 +2696,7 @@ index f158e0e..6fc734a 100644
     dev->vm_id = vm_create.vm_id;
  
 diff --git a/src/asahi/lib/agx_helpers.h b/src/asahi/lib/agx_helpers.h
-index bf7dfb9..056c6b4 100644
+index bf7dfb9..c04035e 100644
 --- a/src/asahi/lib/agx_helpers.h
 +++ b/src/asahi/lib/agx_helpers.h
 @@ -11,6 +11,7 @@
@@ -2732,7 +2732,7 @@ index bf7dfb9..056c6b4 100644
     }
  }
  
-@@ -139,6 +158,126 @@ agx_pack_zls_control(struct agx_zls_control_packed *packed,
+@@ -139,6 +158,128 @@ agx_pack_zls_control(struct agx_zls_control_packed *packed,
              agx_translate_zls_tiling(s->tiling);
        }
     }
@@ -2807,13 +2807,15 @@ index bf7dfb9..056c6b4 100644
 +{
 +   uint32_t osel = uvs->osel.opaque[0] | fs_osel | BITFIELD_BIT(16);
 +
-+   /* Clip distances need it too: the first plane is read from there.
++   /* With clip distances it is the end of the outputs instead: at the
++    * point size's word plus one, the plane after it there never clipped.
 +    *
-+    * ponytail: only the first plane clips; where G11 reads the others is
-+    * not known
++    * ponytail: points that write both a size and clip distances get the
++    * last plane as their size
 +    */
-+   if (uvs->group_offs[UVS_LAYER_VIEWPORT] > uvs->group_offs[UVS_PSIZ] ||
-+       uvs->size > uvs->group_offs[UVS_CLIP_DIST])
++   if (uvs->size > uvs->group_offs[UVS_CLIP_DIST])
++      osel |= uvs->size << 24;
++   else if (uvs->group_offs[UVS_LAYER_VIEWPORT] > uvs->group_offs[UVS_PSIZ])
 +      osel |= (uvs->group_offs[UVS_PSIZ] + 1) << 24;
 +
 +   return osel;

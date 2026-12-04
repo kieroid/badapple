@@ -27,7 +27,7 @@
 | border colours | none in hardware: clamp to border reads transparent black. For opaque borders the shader adds the colour times the weight of texels outside the image (`g11_lower_border`). Skipped past 32 samples; no anisotropy or depth compare |
 | preambles | none for shaders with texture instructions |
 | texture registers | samples, image writes and tile accesses reach r0-r31 only; the allocator moves operands there. A sample may not take the registers of a source it kills (early kill) when they sit above r31: a `textureGrad` result went to its high gradient registers and was lost |
-| clip distances | output select 31:24 must be set even with only clip distances. Only the first plane works |
+| clip distances | output select 31:24 is the UVS size, the word after the last plane. At the point size's word plus one, as for points, the plane in that word never clipped. All 100 supported `clipping` cases pass |
 | R9G9B9E5 copies | as R32_UINT |
 | multisampling | 2x and 4x, as in GL: colour is a linear array of a layer per sample, depth and stencil keep ZLS's layout. The descriptor carries log2 samples in bits 191:190 (software), and a sample fetch reads layer * samples + sample. Colour copies are byte row kernels; depth and stencil copy as one wide texel per pixel. No sample shading, no multisampled storage images |
 | texture slots | samples reach states 0-15 only: the 4-bit field has no high bits (every free sample bit tried with 32 states bound, none reached state 16). Reads get slots first, stores the ones after |
@@ -44,8 +44,8 @@
 dEQP-VK, every 200th mustpass case (15441): 4199 pass, 16 fail, 11181 not
 supported, 40 internal errors (ASTC and EAC blits), 5 resource errors, no
 hangs or GPU wedges. Fails: 12 `descriptorset_random` (more than 16
-textures), 2 `mutable_descriptor`, 1 clip distance (only the first plane
-works), 1 multiview query. The earlier run's fp16 denormal, memory model and
+textures), 2 `mutable_descriptor` (24 image descriptors, the same limit), 1
+clip distance and 1 multiview timestamp (both fixed since). The earlier run's fp16 denormal, memory model and
 null descriptor fails and its one hang are gone. A resource error (a missing
 amber file) aborts the dEQP process, so the cases after one were rerun alone.
 Every 20th multisampling case (2795): 311 pass, no fails. Vulkan 1.3; 1.4
