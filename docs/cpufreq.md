@@ -104,4 +104,9 @@ the CPU with `0x10` at `0x23bc00044`, and answer READY on endpoint 0x20 with
 acknowledgement and logs `PMP started`, but the draw did not change. Its
 firmware has a DRAM governor (`pm-dcs-*` thresholds), and iOS's driver sends
 no command on its own to enable it, so what turns it on is still unknown.
-Nothing is kept in the tree.
+Its init memory lists two DVFS domains at +0x4000, `SOC` (VMIN, VNOM, VMAX:
+606, 684, 778 mV) and `DCS` (731, 843, 962 mV). iOS limits them with PM
+command 6 (`1 << 53 | 6 << 44 | domain << 40 | min << 16 | (2 - max)`, from
+`_setDVFSStates`), but this firmware's endpoint loop ignores type 2 messages:
+pinning both low or high got no reply and no change in draw. Nothing is kept
+in the tree.
