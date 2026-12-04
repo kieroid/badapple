@@ -4131,7 +4131,7 @@ index b527e97..d42e3cd 100644
     struct agx_ptr T = hk_pool_alloc(cmd, size, 256);
  
 diff --git a/src/asahi/vulkan/hk_cmd_buffer.h b/src/asahi/vulkan/hk_cmd_buffer.h
-index 6a06060..f7db4d4 100644
+index 6a06060..2f3030c 100644
 --- a/src/asahi/vulkan/hk_cmd_buffer.h
 +++ b/src/asahi/vulkan/hk_cmd_buffer.h
 @@ -100,6 +100,11 @@ struct hk_root_descriptor_table {
@@ -4184,7 +4184,7 @@ index 6a06060..f7db4d4 100644
     /* Whether the sampler heap is required. Although we always must maintain the
      * heap for correctness, it's often not necessary since we can push lots of
      * samplers (especially for GL/DX11-era engines).
-@@ -712,12 +734,18 @@ hk_cmd_buffer_end_compute(struct hk_cmd_buffer *cmd)
+@@ -712,12 +734,20 @@ hk_cmd_buffer_end_compute(struct hk_cmd_buffer *cmd)
  void hk_optimize_empty_vdm(struct hk_cmd_buffer *cmd);
  
  static void
@@ -4201,13 +4201,15 @@ index 6a06060..f7db4d4 100644
 +   if (cs && cs->stats.cmds == 0 && !cmd->state.gfx.render.g11_layers) {
 +      cmd->current_cs.gfx = cs;
        hk_optimize_empty_vdm(cmd);
-+   } else if (cs && cs->stats.cmds == 0 && !cs->cr.process_empty_tiles) {
++   } else if (cs && cs->stats.cmds == 0 && !cs->cr.process_empty_tiles &&
++              !cs->timestamp.end.handle) {
++      /* A layer outside the view mask; one with a timestamp still runs */
 +      list_del(&cs->node);
 +      hk_cs_destroy(cs);
     } else if (cs) {
        /* Scissor and depth bias arrays are staged to dynamic arrays on the
         * CPU. When we end the control stream, they're done growing and are
-@@ -732,7 +760,22 @@ hk_cmd_buffer_end_graphics(struct hk_cmd_buffer *cmd)
+@@ -732,7 +762,22 @@ hk_cmd_buffer_end_graphics(struct hk_cmd_buffer *cmd)
        /* TODO: maybe free scissor/depth_bias now? */
        cs->current = agx_vdm_terminate(cs->current);
     }
@@ -4230,7 +4232,7 @@ index 6a06060..f7db4d4 100644
     cmd->current_cs.gfx = NULL;
  
     hk_cmd_buffer_end_compute_internal(cmd, &cmd->current_cs.pre_gfx);
-@@ -796,6 +839,17 @@ void hk_cmd_bind_compute_shader(struct hk_cmd_buffer *cmd,
+@@ -796,6 +841,17 @@ void hk_cmd_bind_compute_shader(struct hk_cmd_buffer *cmd,
  void hk_cmd_bind_vertex_buffer(struct hk_cmd_buffer *cmd, uint32_t vb_idx,
                                 struct hk_addr_range addr_range);
  
@@ -4248,7 +4250,7 @@ index 6a06060..f7db4d4 100644
  static inline struct hk_descriptor_state *
  hk_get_descriptors_state(struct hk_cmd_buffer *cmd,
                           VkPipelineBindPoint bind_point)
-@@ -816,6 +870,9 @@ void hk_cmd_buffer_flush_push_descriptors(struct hk_cmd_buffer *cmd,
+@@ -816,6 +872,9 @@ void hk_cmd_buffer_flush_push_descriptors(struct hk_cmd_buffer *cmd,
  void hk_meta_resolve_rendering(struct hk_cmd_buffer *cmd,
                                 const VkRenderingInfo *pRenderingInfo);
  
@@ -4258,7 +4260,7 @@ index 6a06060..f7db4d4 100644
  uint64_t hk_cmd_buffer_upload_root(struct hk_cmd_buffer *cmd,
                                     VkPipelineBindPoint bind_point);
  
-@@ -852,7 +909,17 @@ hk_dispatch_with_local_size(struct hk_cmd_buffer *cmd, struct hk_cs *cs,
+@@ -852,7 +911,17 @@ hk_dispatch_with_local_size(struct hk_cmd_buffer *cmd, struct hk_cs *cs,
     uint32_t usc = hk_upload_usc_words(cmd, s, s->only_linked);
  
     hk_reserve_scratch(cmd, cs, s);
