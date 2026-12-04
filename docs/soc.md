@@ -48,6 +48,10 @@ Raw `reg` is an offset from the parent. `get_reg()` gives the real address.
 CPU `reg` is `MPIDR_EL1 & 0xffffff`: 0x0 to 0x3 (E), 0x10100 and 0x10101
 (P). The ADT drops Aff2, which makes m1n1 drop every CPU node.
 
+`ID_AA64MMFR0_EL1` is 0xf0100001: 16K and 64K granules, no 4K. So the
+kernel cannot use 4K pages, and Android images built for 4K (Waydroid's)
+cannot run. There is no EL2 for a 4K guest either.
+
 ## AIC
 
 - `ps_aic` needs `apple,always-on`, or genpd turns it off and no interrupt
