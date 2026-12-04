@@ -142,3 +142,26 @@ This part is rev B0 (register 0x4). iOS loads PAC firmware from the kext into
 it (0xe08000), but playback works without it. Memory playback (0x6800..,
 samples at 0xe08000, trigger 0x2034) plays with no ASP at all, which is how
 to test the amp alone.
+
+## Haptics
+
+Not working. The Taptic Engine is `arc`: its EEPROM (serial) is at 0x50 on AP
+`i2c0`, and its amp is a third CS35L27 at I2C 0x43 (`SPUApp`
+`spkamp-config_arc`, the same layout as `btmspk` at 0x40). The AOP firmware
+runs the amp, including the click waveforms in the amp's memory playback.
+The codec's closed loop DSP (`HapticsFirmware` 2.19.0, the CLP) drives the
+actuator, apparently over PDM (`actuator-pdm-routing`). iOS reports the XR's
+resonance (`ModuleF0`) as 131 Hz.
+
+Watched live on a jailbroken XR (iOS 15.1, register reads through a kernel
+load gadget run with `kcall`): during a vibration the AP writes the codec over
+SPI, AOP pins 36 to 39 carry the audio and AOP pin 40 goes high while the
+motor runs.
+
+The blocker on the XS Max is power. With `i2c0` enabled, neither 0x50 nor
+0x43 answers on any bus, and AOP pins 40 and 47 (the board table's index 7,
+which the AOP haptics code raises) and AP pin 112 change nothing. The AOP
+builds the `arc` amp without a reset pin, and no SMC or PMU function in the
+ADT mentions haptics. The likely switch is an SMC key the AOP sets over its
+SMC link; finding it means reading SMC keys on iOS, where `AppleSMC` refuses
+the user client even with `com.apple.private.applesmc.user-access`.
