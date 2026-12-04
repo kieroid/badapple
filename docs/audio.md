@@ -162,6 +162,10 @@ The blocker on the XS Max is power. With `i2c0` enabled, neither 0x50 nor
 0x43 answers on any bus, and AOP pins 40 and 47 (the board table's index 7,
 which the AOP haptics code raises) and AP pin 112 change nothing. The AOP
 builds the `arc` amp without a reset pin, and no SMC or PMU function in the
-ADT mentions haptics. The likely switch is an SMC key the AOP sets over its
-SMC link; finding it means reading SMC keys on iOS, where `AppleSMC` refuses
-the user client even with `com.apple.private.applesmc.user-access`.
+ADT mentions haptics. It is not an SMC switch either: on the XR (`AppleSMC` opens
+with `com.apple.private.applesmc.user-access` plus `AppleSMCClient` in the
+`iokit-user-client-class` exception), none of the 681 keys changes during a
+vibration except currents and temperatures. Compared with the XS Max under
+Linux, only `AOPs` (0x31 on iOS, 0 here) looks related, and the SMC refuses a
+write of `AOPe`. The module worked under iOS, so something that runs with
+the AOP, or iOS itself at boot, powers it.
