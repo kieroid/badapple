@@ -1,0 +1,4 @@
+# The mic has no analog gain (iOS boosts it in software): speech at 30 cm
+# lands around -67 dBFS. +30 dB, applied on every start.
+.nofail
+set-source-volume alsa_input.platform-sound.mic 207243

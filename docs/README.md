@@ -77,8 +77,7 @@ XS Max unless it says XR.
 | GPU GLES 3.0 (dEQP-GLES3 44523 pass), kmscube, glmark2, weston, phosh, Plasma Mobile | :white_check_mark: |
 | GPU Vulkan through Honeykrisp, vkcube under weston | :white_check_mark: |
 | GPU tilebuffer, Vulkan MSAA and descriptor indexing | :x: |
-| Audio: SIO, MCA, stereo earpiece and bottom speaker, volume | :white_check_mark: |
-| Microphone (quiet, no gain) | :construction: |
+| Audio: SIO, MCA, stereo earpiece and bottom speaker, volume, mic | :white_check_mark: |
 | Barometer, compass, light sensor (raw counts) | :white_check_mark: |
 | Accelerometer, gyro, screen rotation, proximity | :white_check_mark: |
 | AOP firmware | :x: |
@@ -97,7 +96,7 @@ XS Max unless it says XR.
    and framebuffer reads start new passes. Vulkan has constant descriptor
    indices only and no MSAA.
 6. Stereo puts left on the earpiece and right on the bottom speaker. The mic
-   needs a digital gain, which iOS applies in software. See
+   gain is +30 dB in PulseAudio, as iOS does it in software. See
    [audio.md](audio.md).
 7. The AOP firmware runs but resets the SoC, so Linux drives the sensor buses
    itself. The sensors are polled, with no interrupt or FIFO. See

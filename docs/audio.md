@@ -97,6 +97,15 @@ performance ADCs up (0x10003); the one analog gain it writes, 0x140002 and
 0x140005, is the SP ADCs'. So iOS amplifies in software, and Linux has to as
 well.
 
+Speech at 30 cm comes in around -67 dBFS. The pmOS overlay sets the
+PulseAudio source to +30 dB on every start (`default.pa.d/badapple-mic.pa`),
+which puts speech near -33 dBFS with peaks at -6. PulseAudio only probes the
+fallback mappings one direction at a time, so `d331p.conf` (picked by a udev
+rule) names both and adds a "Speakers and mic" profile.
+
+SIO takes one channel config per boot: once PulseAudio opens capture as S16,
+an S32 open fails with -EBUSY.
+
 iOS instead routes the earpiece through the codec's speaker protection (CLP):
 `routing-source_clp_asp_tx` is `59 58 1e 1f ...`, so the amp's slot (bit 16,
 `slot-config` 0x10) carries the CLP output `0x58`.

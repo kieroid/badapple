@@ -1,0 +1,1 @@
+SUBSYSTEM=="sound", KERNEL=="card*", ATTRS{id}=="D331p", ENV{PULSE_PROFILE_SET}="d331p.conf"
