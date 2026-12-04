@@ -87,9 +87,21 @@ Measured 2026-12-03 on Plasma Mobile, Wi-Fi up, before GPU DVFS took about
 | screen on, idle | 1.35 W |
 | screen off | 1.25 W, the same with Plasma stopped or the CPUs at the lowest pstate |
 | screen off, display plane disabled | 1.2 W. The driver does this now; a later A/B gave 130 to 150 mW |
-| s2idle | 0.85 W, from battery energy over 10 minutes |
+| s2idle | 0.93 W, from battery energy over 3.7 h (about 13 h on a full battery) |
 
 So the draw is SoC baseline, not software. Every PMGR domain the DT does not
 use is already off; `gfx`, the display pipe, `ans2`, the DRAM controllers
 (`mcc`, `dcs0` to `dcs3`) and `pmp` stay on. Nothing scales DRAM and the
 fabric, which iOS leaves to the PMP coprocessor; that is the likely rest.
+Wi-Fi off saved 40 to 120 mW, Bluetooth off nothing, and `gfx` switched off
+(agx not bound, PMGR target 0 with bit 28 cleared) nothing above the
+100 mW noise of `pw.sh`.
+
+PMP boots from Linux with Hoolock's T8015 driver plus three A12 steps: bypass
+the 16 `dart-pmp` streams (`0x23b300100`, iBSS leaves stale tables), start
+the CPU with `0x10` at `0x23bc00044`, and answer READY on endpoint 0x20 with
+`1 << 48 | buffer`, a zeroed 0xe400-byte buffer. It replies with an
+acknowledgement and logs `PMP started`, but the draw did not change. Its
+firmware has a DRAM governor (`pm-dcs-*` thresholds), and iOS's driver sends
+no command on its own to enable it, so what turns it on is still unknown.
+Nothing is kept in the tree.

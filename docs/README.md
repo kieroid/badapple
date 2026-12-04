@@ -87,7 +87,7 @@ XS Max unless it says XR.
 ## Known gaps
 
 1. cpufreq: pstate 1 and boost unused, coarse thermal control. With the
-   screen off the phone draws about 1.1 W awake and 0.85 W in s2idle:
+   screen off the phone draws about 1.1 W awake and 0.93 W in s2idle:
    nothing scales DRAM and the fabric. See [cpufreq.md](cpufreq.md#power).
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
