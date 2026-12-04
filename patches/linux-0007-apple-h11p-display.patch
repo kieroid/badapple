@@ -78,10 +78,10 @@ index 48d30bf61..2fd47771f 100644
  obj-$(CONFIG_DRM_BOCHS)			+= bochs.o
 diff --git a/drivers/gpu/drm/tiny/apple-h11p.c b/drivers/gpu/drm/tiny/apple-h11p.c
 new file mode 100644
-index 000000000..57068acda
+index 000000000..a45127c8f
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/apple-h11p.c
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,623 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple H11P display pipe, as found on T8020
@@ -100,6 +100,7 @@ index 000000000..57068acda
 +
 +#include <linux/aperture.h>
 +#include <linux/dma-mapping.h>
++#include <linux/interrupt.h>
 +#include <linux/io.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
@@ -112,7 +113,6 @@ index 000000000..57068acda
 +
 +#include <drm/drm_atomic_helper.h>
 +#include <drm/drm_vblank.h>
-+#include <drm/drm_vblank_helper.h>
 +#include <drm/drm_drv.h>
 +#include <drm/drm_print.h>
 +#include <drm/drm_fb_dma_helper.h>
@@ -158,6 +158,15 @@ index 000000000..57068acda
 + * fills it with primary-calibration-matrix from the ADT, the only color
 + * block it turns on, and leaves 1 in the latch.
 + */
++/*
++ * Interrupt status (write 1 to clear, through the write window) and enable,
++ * as iOS's filter uses them. Bit 20 comes once per frame; iOS takes its
++ * vblank timestamp there. iBoot leaves only bit 3, underrun, enabled.
++ */
++#define IRQ_STATUS		0x45818
++#define IRQ_ENABLE		0x4581c
++#define IRQ_VBLANK		BIT(20)
++
 +#define WPC_MATRIX		0x7801c
 +#define WPC_LATCH		0x7804c
 +
@@ -264,12 +273,10 @@ index 000000000..57068acda
 +}
 +
 +/*
-+ * There is no vblank interrupt here yet, so a 60 Hz timer stands in for it
-+ * (DRM's vblank timer helpers). A flip's event goes out on the next tick.
-+ * Sending it straight away, as this driver first did, let the compositor
-+ * render the next frame at once and paced its frames by whenever the flips
-+ * happened to land, which made animations stutter. The timer is not locked
-+ * to the panel's refresh, so its phase drifts.
++ * A flip's event goes out on the next vblank. Sending it straight away, as
++ * this driver first did, let the compositor render the next frame at once
++ * and paced its frames by whenever the flips happened to land, which made
++ * animations stutter.
 + */
 +static void apple_h11p_send_event(struct drm_simple_display_pipe *pipe)
 +{
@@ -291,14 +298,39 @@ index 000000000..57068acda
 +	spin_unlock_irqrestore(&drm->event_lock, flags);
 +}
 +
++static void apple_h11p_vblank_mask(struct drm_simple_display_pipe *pipe,
++				   bool on)
++{
++	struct apple_h11p *h11p = to_h11p(pipe->crtc.dev);
++	u32 en = readl(h11p->read + IRQ_ENABLE);
++
++	writel(on ? en | IRQ_VBLANK : en & ~IRQ_VBLANK,
++	       h11p->write + IRQ_ENABLE);
++}
++
 +static int apple_h11p_enable_vblank(struct drm_simple_display_pipe *pipe)
 +{
-+	return drm_crtc_vblank_helper_enable_vblank_timer(&pipe->crtc);
++	apple_h11p_vblank_mask(pipe, true);
++	return 0;
 +}
 +
 +static void apple_h11p_disable_vblank(struct drm_simple_display_pipe *pipe)
 +{
-+	drm_crtc_vblank_helper_disable_vblank_timer(&pipe->crtc);
++	apple_h11p_vblank_mask(pipe, false);
++}
++
++static irqreturn_t apple_h11p_irq(int irq, void *data)
++{
++	struct apple_h11p *h11p = data;
++	/* bit 0 is not an event: iOS never clears it */
++	u32 status = readl(h11p->read + IRQ_STATUS) & ~1;
++
++	if (!status)
++		return IRQ_NONE;
++	writel(status, h11p->write + IRQ_STATUS);
++	if (status & IRQ_VBLANK)
++		drm_crtc_handle_vblank(&h11p->pipe.crtc);
++	return IRQ_HANDLED;
 +}
 +
 +static void apple_h11p_pipe_enable(struct drm_simple_display_pipe *pipe,
@@ -617,6 +649,14 @@ index 000000000..57068acda
 +		return ret;
 +
 +	ret = drm_vblank_init(drm, 1);
++	if (ret)
++		return ret;
++
++	ret = platform_get_irq(pdev, 0);
++	if (ret < 0)
++		return ret;
++	ret = devm_request_irq(&pdev->dev, ret, apple_h11p_irq, 0,
++			       dev_name(&pdev->dev), h11p);
 +	if (ret)
 +		return ret;
 +

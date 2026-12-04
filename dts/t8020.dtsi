@@ -973,6 +973,9 @@
 			reg = <0x2 0x30000000 0x0 0x200000>,
 			      <0x2 0x30200000 0x0 0xf0000>;
 			reg-names = "read", "write";
+			interrupt-parent = <&aic>;
+			/* ADT index 2; the frame interrupt only comes on this one */
+			interrupts = <AIC_IRQ 287 IRQ_TYPE_LEVEL_HIGH>;
 			power-domains = <&ps_disp0_busif>, <&ps_disp0_fe>,
 					<&ps_disp0_be>, <&ps_disp0_gp0>,
 					<&ps_disp0_gp1>, <&ps_disp0_ppp>,

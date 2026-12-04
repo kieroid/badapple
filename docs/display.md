@@ -31,9 +31,17 @@ and flips by writing the surface and committing. It needs
 `PD_FLAG_DEV_LINK_ON` on its power domains, or the panel goes black when
 simpledrm lets go.
 
-No vblank interrupt is known, so DRM's 60 Hz vblank timer completes flips.
+Flips complete on the vblank interrupt, AIC 287 (ADT `interrupts` index 2).
 Completing them at commit, as the driver first did, let KWin pace frames by
-chance and animations stuttered. The timer is not locked to the panel.
+chance and animations stuttered.
+
+| offset | what |
+|---|---|
+| 0x45818 | status, write 1 to clear. Bit 20 once per frame (iOS's vblank), 21 and 10 with it, bit 3 underrun |
+| 0x4581c | enable. iBoot leaves 0x8; iOS enables 0xc0180c08 |
+
+iOS hooks five disp0 lines (indices 0, 2, 3, 4, 6) to the same handler; with
+bit 20 enabled only index 2 fires.
 
 ```text
 disp0_busif -> disp0_fe -> disp0_be -> mipi_dsi
