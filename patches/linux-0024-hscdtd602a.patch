@@ -30,10 +30,10 @@ index 8f2205975..62bb6791b 100644
  obj-$(CONFIG_MMC35240)	+= mmc35240.o
 diff --git a/drivers/iio/magnetometer/hscdtd602a.c b/drivers/iio/magnetometer/hscdtd602a.c
 new file mode 100644
-index 000000000..1a392ea0b
+index 000000000..1525dd3b0
 --- /dev/null
 +++ b/drivers/iio/magnetometer/hscdtd602a.c
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,189 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * ALPS HSCDTD602A ("Moly") 3-axis magnetometer, as found behind the AOP on
@@ -212,19 +212,12 @@ index 000000000..1a392ea0b
 +};
 +MODULE_DEVICE_TABLE(of, hscd_of_match);
 +
-+static const struct i2c_device_id hscd_id[] = {
-+	{ "hscdtd602a" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(i2c, hscd_id);
-+
 +static struct i2c_driver hscd_driver = {
 +	.driver = {
 +		.name = "hscdtd602a",
 +		.of_match_table = hscd_of_match,
 +	},
 +	.probe = hscd_probe,
-+	.id_table = hscd_id,
 +};
 +module_i2c_driver(hscd_driver);
 +

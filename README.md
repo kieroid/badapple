@@ -1,8 +1,8 @@
 # Bad Apple
 
-Mainline Linux on the Apple A12 (T8020), tested on the iPhone XS Max. The
-iPhone XR boots too (`BOARD=n841`). Boots from DFU through a jig or a PC,
-with postmarketOS on the NVMe. Hardware notes are in [docs](docs/README.md).
+Mainline Linux on the Apple A12 (T8020): the iPhone XS Max, and the XR with
+`BOARD=n841`. Boots from DFU through a jig or a PC, with postmarketOS on the
+NVMe. Hardware notes are in [docs](docs/README.md).
 
 Written with help from an LLM, including the reverse engineering of Apple
 firmware, so this is not clean-room work. Human reviewed and tested on real
@@ -18,8 +18,7 @@ SecureROM, pwned by usbliter8
   -> Linux, 16K pages
 ```
 
-With the jig, a small m1n1 loads the newest `.bin` from a FAT partition on
-the NVMe instead, so no PC is needed.
+With the jig, a small m1n1 loads the newest `.bin` from the NVMe instead.
 
 ## Dependencies
 
@@ -45,22 +44,18 @@ make boot     # build the rest and boot
 ```
 
 `make images` runs once. `IPSW_FILE` is the `.ipsw` itself, for the wifi
-firmware in its root image.
-
-For the GPU, run `make ticket TICKET_IPSW=/path/to/signed.ipsw` with the phone
-in DFU before `make images`. iBoot loads coprocessor firmware only with a
-ticket for your phone.
+firmware. For the GPU, first run `make ticket TICKET_IPSW=/path/to/signed.ipsw`
+with the phone in DFU: iBoot loads coprocessor firmware only with a ticket for
+your phone.
 
 ## Run
 
-From a PC: put the phone in DFU on the jig and hold BOOTSEL for a second to
-run only the exploit. Move the cable to the PC and run `make boot`.
+From a PC: put the phone in DFU on the jig, hold BOOTSEL for a second to run
+only the exploit, move the cable to the PC and run `make boot`. From the NVMe:
+see [postmarketOS](docs/README.md#postmarketos).
 
-From the NVMe: see [postmarketOS](docs/README.md#postmarketos).
-
-Either way the phone shows up as `05ac:4142` with telnet on `172.16.42.1`.
-`tools/tsh.py "cmd"` runs one command. The first USB attach can take a
-minute of retries.
+The phone shows up as `05ac:4142` with telnet on `172.16.42.1`;
+`tools/tsh.py "cmd"` runs one command.
 
 ## Status
 

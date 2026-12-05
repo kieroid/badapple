@@ -30,10 +30,10 @@ index 4352833dd..9d0db8742 100644
  
 diff --git a/drivers/iio/proximity/vl62l0.c b/drivers/iio/proximity/vl62l0.c
 new file mode 100644
-index 000000000..42a441cc3
+index 000000000..669d07ef7
 --- /dev/null
 +++ b/drivers/iio/proximity/vl62l0.c
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,338 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * ST VL62L0, the time of flight proximity sensor ("Doppler") behind the AOP
@@ -361,19 +361,12 @@ index 000000000..42a441cc3
 +};
 +MODULE_DEVICE_TABLE(of, vl62l0_of_match);
 +
-+static const struct i2c_device_id vl62l0_id[] = {
-+	{ "vl62l0" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(i2c, vl62l0_id);
-+
 +static struct i2c_driver vl62l0_driver = {
 +	.driver = {
 +		.name = "vl62l0",
 +		.of_match_table = vl62l0_of_match,
 +	},
 +	.probe = vl62l0_probe,
-+	.id_table = vl62l0_id,
 +};
 +module_i2c_driver(vl62l0_driver);
 +

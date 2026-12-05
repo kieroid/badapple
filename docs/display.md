@@ -93,12 +93,7 @@ starts at 1023 and resends the level whenever the display turns on.
 
 ## Notch
 
-phosh gets the notch and corners from gmobile, which only has built-in
-panels, so the phone runs a hand-built gmobile 0.7.2 with `apple,d331p.json`
-(radius 117, notch x 308 to 934, 90 high). That leaves about 97 logical
-pixels a side at scale 3. The battery percentage is off (gschema override)
-and the clock is smaller (`tools/pmos/home`, user CSS) to fit.
-
+The panel has corner radius 117 and a notch from x 308 to 934, 90 high.
 Plasma Mobile reads a device preset named after the DT compatible,
 `apple,d331p.conf` in `plasma-mobile-device-presets` (tools/pmos/overlay): a
 132 px (44 pt) status bar and 15 px side padding. It has no notch gap, so

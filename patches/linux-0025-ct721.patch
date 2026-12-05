@@ -30,10 +30,10 @@ index 64e354c49..6bb9d1867 100644
  obj-$(CONFIG_CM3323)		+= cm3323.o
 diff --git a/drivers/iio/light/ct721.c b/drivers/iio/light/ct721.c
 new file mode 100644
-index 000000000..c3d855954
+index 000000000..b80639607
 --- /dev/null
 +++ b/drivers/iio/light/ct721.c
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,162 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Apple CT721/CT723 six-channel ambient light sensor ("IceFish"), behind the
@@ -185,19 +185,12 @@ index 000000000..c3d855954
 +};
 +MODULE_DEVICE_TABLE(of, ct721_of_match);
 +
-+static const struct i2c_device_id ct721_id[] = {
-+	{ "ct721" },
-+	{ }
-+};
-+MODULE_DEVICE_TABLE(i2c, ct721_id);
-+
 +static struct i2c_driver ct721_driver = {
 +	.driver = {
 +		.name = "ct721",
 +		.of_match_table = ct721_of_match,
 +	},
 +	.probe = ct721_probe,
-+	.id_table = ct721_id,
 +};
 +module_i2c_driver(ct721_driver);
 +

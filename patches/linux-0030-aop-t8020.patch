@@ -31,10 +31,10 @@ index cad33f1cc..fbdf25259 100644
  obj-$(CONFIG_APPLE_RTKIT) += apple-rtkit.o
 diff --git a/drivers/soc/apple/aop-t8020.c b/drivers/soc/apple/aop-t8020.c
 new file mode 100644
-index 000000000..65a19b2da
+index 000000000..b604c5492
 --- /dev/null
 +++ b/drivers/soc/apple/aop-t8020.c
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,221 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
 + * A12 (T8020) always-on processor: load its firmware and boot RTKit.
@@ -72,25 +72,8 @@ index 000000000..65a19b2da
 +#define AOP_CPU_RUN	BIT(4)
 +#define AOP_FW		"apple/aop-iphone11.bin"
 +
-+struct aop {
-+	struct device *dev;
-+	struct apple_rtkit *rtk;
-+};
-+
-+static void aop_crashed(void *cookie, const void *crashlog, size_t size)
-+{
-+	dev_err(((struct aop *)cookie)->dev, "firmware crashed\n");
-+}
-+
-+static void aop_recv(void *cookie, u8 ep, u64 msg)
-+{
-+	dev_dbg(((struct aop *)cookie)->dev, "ep %#x: %#llx\n", ep, msg);
-+}
-+
-+static const struct apple_rtkit_ops aop_rtkit_ops = {
-+	.crashed = aop_crashed,
-+	.recv_message = aop_recv,
-+};
++/* no app endpoint is spoken to yet; RTKit logs crashes itself */
++static const struct apple_rtkit_ops aop_rtkit_ops = {};
 +
 +static const u8 *aop_seg(const struct firmware *fw, const char *name, u64 *vm, u64 *len)
 +{
@@ -138,10 +121,10 @@ index 000000000..65a19b2da
 +		writel(get_unaligned_le32(src + i), dst + i);
 +}
 +
-+static int aop_load(struct aop *aop, void __iomem *sram, size_t sram_size,
++static int aop_load(struct device *dev, void __iomem *sram, size_t sram_size,
 +		    const struct firmware *fw)
 +{
-+	struct iommu_domain *dom = iommu_get_domain_for_dev(aop->dev);
++	struct iommu_domain *dom = iommu_get_domain_for_dev(dev);
 +	u64 text_vm, data_vm, vm, len, ecid;
 +	const u8 *text, *p;
 +	u8 prng[32], *data;
@@ -171,7 +154,7 @@ index 000000000..65a19b2da
 +		aop_copy32(sram + data_vm - text_vm, data, len);
 +	kfree(data);
 +	if (ret)
-+		return dev_err_probe(aop->dev, ret, "no patchbay\n");
++		return dev_err_probe(dev, ret, "no patchbay\n");
 +
 +	p = aop_seg(fw, "__ETEXT", &vm, &len);
 +	if (p && len) {
@@ -188,7 +171,7 @@ index 000000000..65a19b2da
 +		ret = iommu_map(dom, 0, page_to_phys(pages), PAGE_ALIGN(len),
 +				IOMMU_READ | IOMMU_WRITE, GFP_KERNEL);
 +		if (ret)
-+			return dev_err_probe(aop->dev, ret, "map __ETEXT\n");
++			return dev_err_probe(dev, ret, "map __ETEXT\n");
 +	}
 +
 +	p = aop_seg(fw, "__MISC", &vm, &len);
@@ -202,7 +185,7 @@ index 000000000..65a19b2da
 +		ret = iommu_map(dom, iova, addr, end - addr,
 +				IOMMU_READ | IOMMU_WRITE | IOMMU_MMIO, GFP_KERNEL);
 +		if (ret)
-+			return dev_err_probe(aop->dev, ret, "map %#llx\n", addr);
++			return dev_err_probe(dev, ret, "map %#llx\n", addr);
 +	}
 +	return 0;
 +}
@@ -212,14 +195,9 @@ index 000000000..65a19b2da
 +	struct device *dev = &pdev->dev;
 +	const struct firmware *fw;
 +	void __iomem *asc, *sram;
++	struct apple_rtkit *rtk;
 +	struct resource *res;
-+	struct aop *aop;
 +	int ret;
-+
-+	aop = devm_kzalloc(dev, sizeof(*aop), GFP_KERNEL);
-+	if (!aop)
-+		return -ENOMEM;
-+	aop->dev = dev;
 +
 +	asc = devm_platform_ioremap_resource_byname(pdev, "asc");
 +	if (IS_ERR(asc))
@@ -243,17 +221,17 @@ index 000000000..65a19b2da
 +	ret = request_firmware(&fw, AOP_FW, dev);
 +	if (ret)
 +		return ret;
-+	ret = aop_load(aop, sram, resource_size(res), fw);
++	ret = aop_load(dev, sram, resource_size(res), fw);
 +	release_firmware(fw);
 +	if (ret)
 +		return ret;
 +
-+	aop->rtk = devm_apple_rtkit_init(dev, aop, NULL, 0, &aop_rtkit_ops);
-+	if (IS_ERR(aop->rtk))
-+		return dev_err_probe(dev, PTR_ERR(aop->rtk), "rtkit init\n");
++	rtk = devm_apple_rtkit_init(dev, NULL, NULL, 0, &aop_rtkit_ops);
++	if (IS_ERR(rtk))
++		return dev_err_probe(dev, PTR_ERR(rtk), "rtkit init\n");
 +
 +	writel(readl(asc + AOP_CPU_CONTROL) | AOP_CPU_RUN, asc + AOP_CPU_CONTROL);
-+	ret = apple_rtkit_boot(aop->rtk);
++	ret = apple_rtkit_boot(rtk);
 +	if (ret)
 +		return dev_err_probe(dev, ret, "rtkit boot\n");
 +	return 0;

@@ -24,11 +24,11 @@ Registers, gotchas, and things that turned out wrong.
 
 ## postmarketOS
 
-Plasma Mobile or phosh on the NVMe, with our kernel and Mesa. Needs
-`pmbootstrap` and sudo. `build.sh` takes `plasma` (the default) or `phosh`.
+Plasma Mobile on the NVMe, with our kernel and Mesa. Needs `pmbootstrap` and
+sudo.
 
 ```sh
-make rootfs && tools/pmos/build.sh plasma
+make rootfs && tools/pmos/build.sh
 make bootbin BOOTARGS="earlycon console=tty0 ignore_loglevel cma=64M hl_rd=nvme"
 ```
 

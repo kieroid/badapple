@@ -18,9 +18,9 @@
 # bootbin    boot.bin for the NVMe's FAT partition, and the small m1n1
 #            kernelcache that loads it
 # boot       build that and hand the whole chain to a phone in pwned DFU
-# rootfs     clone and patch Mesa, cross-build Rusticl, GLES and Vulkan for
-#            the phone against an Alpine aarch64 sysroot and pack them with
-#            tools/cl-test.c into a rootfs tarball for tools/pmos/build.sh
+# rootfs     clone and patch Mesa, cross-build Rusticl, GLES and Vulkan and
+#            tools/cl-test.c for the phone against an Alpine aarch64 sysroot,
+#            into build/alpine/rootfs for tools/pmos/build.sh
 #
 # "make check" is the only target that works on a bare checkout. The headers
 # under include/ are copies of the kernel ones so it needs no kernel tree.
@@ -355,10 +355,6 @@ SYSROOT_PKGS := musl-dev gcc g++ libdrm-dev llvm22-dev clang22-dev clang22-libcl
 	spirv-llvm-translator-dev spirv-tools-dev libclc-dev expat-dev zlib-dev zstd-dev \
 	elfutils-dev opencl-headers opencl-icd-loader-dev wayland-dev wayland-protocols \
 	libx11-dev libxext-dev libxfixes-dev libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-dev xorgproto
-ROOTFS_PKGS := alpine-baselayout busybox musl libdrm zlib zstd-libs expat spirv-tools \
-	llvm22-libs clang22-libs spirv-llvm-translator-libs libstdc++ libgcc opencl-icd-loader \
-	wayland-libs-client wayland-libs-server wayland-libs-egl vulkan-loader vulkan-tools \
-	libx11 libxext libxfixes libxshmfence libxxf86vm libxrandr libxcb
 RUST_DIR  := build/rust
 RUST_VER  := 1.98.1
 RUSTC     := $(RUST_DIR)/rustup/toolchains/$(RUST_VER)-x86_64-unknown-linux-gnu/bin/rustc
@@ -370,7 +366,7 @@ WL_SCANNER := $(WL_DIR)/bin/wayland-scanner
 A12_CC    := clang --target=aarch64-alpine-linux-musl --sysroot=$(ALPINE)/root -fuse-ld=lld
 HOST_PATH := PKG_CONFIG_PATH=$(abspath $(WL_DIR))/lib/pkgconfig:$(LLVM_DIR)/lib64/pkgconfig PATH=$(abspath $(WL_DIR))/bin:$(abspath $(dir $(RUSTC))):$(abspath $(MESA_BIN))/compiler/clc:$(abspath $(MESA_BIN))/asahi/clc:$(abspath $(MESA_BIN))/compiler/spirv:$(LLVM_DIR)/bin:$$PATH
 
-rootfs: $(ALPINE)/rootfs.tar
+rootfs: $(ALPINE)/rootfs/usr/bin/cl-test
 
 $(ALPINE)/sbin/apk.static:
 	mkdir -p $(ALPINE)
@@ -378,9 +374,8 @@ $(ALPINE)/sbin/apk.static:
 	    xargs -I{} curl -s -o $(ALPINE)/apk-tools-static.apk $(ALPINE_URL)/main/x86_64/{}
 	tar xzf $(ALPINE)/apk-tools-static.apk -C $(ALPINE) sbin/apk.static
 
-$(ALPINE)/root $(ALPINE)/rootfs: | $(ALPINE)/sbin/apk.static
-	$(APK) --root $(abspath $@) --initdb --update-cache add \
-	    $(if $(filter %/root,$@),$(SYSROOT_PKGS),$(ROOTFS_PKGS))
+$(ALPINE)/root: | $(ALPINE)/sbin/apk.static
+	$(APK) --root $(abspath $@) --initdb --update-cache add $(SYSROOT_PKGS)
 
 $(RUSTC):
 	mkdir -p $(RUST_DIR)
@@ -403,7 +398,7 @@ $(WL_SCANNER):
 	    -Dlibraries=false -Ddocumentation=false -Dtests=false -Ddtd_validation=false
 	ninja -C $(WL_DIR)/build install
 
-$(ALPINE)/rootfs.tar: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC) $(WL_SCANNER) tools/cl-test.c FORCE | $(ALPINE)/rootfs
+$(ALPINE)/rootfs/usr/bin/cl-test: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC) $(WL_SCANNER) tools/cl-test.c FORCE
 	$(HOST_PATH) ninja -C $(MESA_SRC)/build src/compiler/clc/mesa_clc src/asahi/clc/asahi_clc \
 	    src/compiler/spirv/vtn_bindgen2
 	test -d $(MESA_A12) || $(HOST_PATH) meson setup $(MESA_A12) $(MESA_SRC) \
@@ -415,9 +410,7 @@ $(ALPINE)/rootfs.tar: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.ini $(RUSTC)
 	    -Dstatic-libclc=all -Dbuildtype=release -Dprefix=/usr -Dlibdir=lib
 	$(HOST_PATH) ninja -C $(MESA_A12)
 	DESTDIR=$(abspath $(ALPINE)/rootfs) meson install -C $(MESA_A12) --no-rebuild --quiet --strip
-	PATH=$(LLVM_DIR)/bin:$$PATH $(A12_CC) -O2 -Wall -o $(ALPINE)/rootfs/usr/bin/cl-test \
-	    tools/cl-test.c -lOpenCL
-	tar -C $(ALPINE)/rootfs --owner=0 --group=0 -cf $@ .
+	PATH=$(LLVM_DIR)/bin:$$PATH $(A12_CC) -O2 -Wall -o $@ tools/cl-test.c -lOpenCL
 
 clean:
 	rm -f $(DTB) $(PP) $(MACHO) $(KERNELCACHE)
