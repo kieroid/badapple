@@ -187,3 +187,27 @@ proximity sensor and the light sensor.
   (pc +0x100, ESR +0x338, FAR +0x328). To see them, patch the `wfi` sites
   (0x1085b08, 0x1002030, 0x1002450, 0x10024d0, 0x10024dc) to branch to the
   set/way clean at 0x1002060. Turning the cache off breaks its LSE atomics.
+
+## Endpoints
+
+The firmware lists RTKit endpoints 0x20 to 0x33, one per service. iOS's
+`AppleSPU` speaks to them. Messages carry a type in bits 55:48:
+
+| type | from | meaning |
+|---|---|---|
+| 0x80 | AOP | hello, payload 8, sent on 0x33 once the endpoints are started |
+| 0xa0 | AP | hello reply, payload 0 |
+| 0x89 | AOP | buffer request: tag in bits 15:0, size `(msg >> 10) & 0x3fffc0` |
+| 0xa1 | AP | buffer reply: IOVA in bits 47:0 |
+| 0x8a to 0x8c | AOP | ring update on buffer `tag`: offset `(msg >> 10) & 0x3fffc0`, size `(msg >> 26) & 0x3fffc0` |
+| 0x85 | AOP | one on every endpoint after the buffers are set up |
+| 0xc3 | AOP | protocol version mismatch |
+
+Answering the hello and the buffer requests is enough for the firmware to
+start its services. It logs `AOP IS READY`, starts audio and voice trigger,
+and tries the Taptic Engine's amp (`amp_arc`), whose ID read fails as it does
+from Linux. Nothing reads the rings yet.
+
+`AppleSPU` also fills patchbay keys from ADT properties and boot-args, for
+example `pARC` from `pmu-arc-reset` and `pxen` from `enable-doppler`. The XS
+Max ADT has none of these properties.
