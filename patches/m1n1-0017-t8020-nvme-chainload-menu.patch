@@ -1,3 +1,114 @@
+diff --git a/rust/src/chainload.rs b/rust/src/chainload.rs
+index fb420ec..e945dcf 100644
+--- a/rust/src/chainload.rs
++++ b/rust/src/chainload.rs
+@@ -5,6 +5,7 @@ use crate::c_size_t;
+ use crate::gpt;
+ use crate::println;
+ use crate::storage;
++use alloc::string::String;
+ use alloc::vec::Vec;
+ use core::ffi::{c_char, c_int, c_void, CStr};
+ use fatfs::{FileSystem, FsOptions, Read, Seek, SeekFrom};
+@@ -31,7 +32,51 @@ impl From<gpt::Error<storage::Error>> for Error {
+     }
+ }
+ 
+-fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
++extern "C" {
++    fn chainload_buttons() -> u32;
++    fn chainload_menu_clear();
++    fn chainload_menu_line(row: u32, text: *const u8, len: usize, selected: bool);
++    fn udelay(d: u32);
++}
++
++const BTN_UP: u32 = 1 << 0;
++const BTN_DOWN: u32 = 1 << 1;
++const BTN_SIDE: u32 = 1 << 2;
++
++fn wait_buttons(pressed: bool) -> u32 {
++    loop {
++        let b = unsafe { chainload_buttons() };
++        if (b != 0) == pressed {
++            return b;
++        }
++        unsafe { udelay(20000) };
++    }
++}
++
++fn menu(names: &[String]) -> usize {
++    let mut sel = 0;
++    unsafe { chainload_menu_clear() };
++    loop {
++        for (i, name) in names.iter().enumerate() {
++            unsafe { chainload_menu_line(i as u32, name.as_ptr(), name.len(), i == sel) };
++        }
++
++        wait_buttons(false);
++        let b = wait_buttons(true);
++        if b & BTN_SIDE != 0 {
++            unsafe { chainload_menu_clear() };
++            return sel;
++        }
++        if b & BTN_UP != 0 && sel > 0 {
++            sel -= 1;
++        }
++        if b & BTN_DOWN != 0 && sel + 1 < names.len() {
++            sel += 1;
++        }
++    }
++}
++
++fn load_image(spec: &str, show_menu: bool) -> Result<Vec<u8>, Error> {
+     println!("Chainloading {}", spec);
+ 
+     let mut args = spec.split(';');
+@@ -58,6 +103,30 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
+     let opts = FsOptions::new().update_accessed_date(false);
+ 
+     let fs = FileSystem::new(storage, opts)?;
++
++    // "*" boots the newest .bin in the root, or the one picked in the menu.
++    // Ties, as when the phone's clock was never set, go to the later name.
++    let mut names = Vec::new();
++    if path == "*" {
++        let mut bins = Vec::new();
++        for e in fs.root_dir().iter() {
++            let e = e?;
++            let name = e.file_name();
++            if e.is_file() && name.to_ascii_lowercase().ends_with(".bin") {
++                let m = e.modified();
++                let t = (m.date.year, m.date.month, m.date.day, m.time.hour, m.time.min, m.time.sec);
++                bins.push((t, name));
++            }
++        }
++        bins.sort();
++        names = bins.into_iter().rev().map(|(_, name)| name).collect();
++    } else {
++        names.push(String::from(path));
++    }
++
++    let pick = if show_menu && !names.is_empty() { menu(&names) } else { 0 };
++    let path = names.get(pick).ok_or(Error::BadArgs)?;
++    println!("Booting {}", path);
+     let mut file = fs.root_dir().open_file(path)?;
+ 
+     let size = file.seek(SeekFrom::End(0))? as usize;
+@@ -79,12 +148,13 @@ fn load_image(spec: &str) -> Result<Vec<u8>, Error> {
+ #[no_mangle]
+ pub unsafe extern "C" fn rust_load_image(
+     raw_spec: *const c_char,
++    show_menu: bool,
+     image: *mut *mut c_void,
+     size: *mut c_size_t,
+ ) -> c_int {
+     let spec = unsafe { CStr::from_ptr(raw_spec).to_str().unwrap() };
+ 
+-    match load_image(spec) {
++    match load_image(spec, show_menu) {
+         Ok(buf) => {
+             unsafe {
+                 *size = buf.len();
 diff --git a/src/asc.c b/src/asc.c
 index d9e25b4..88cb0a6 100644
 --- a/src/asc.c
@@ -15,18 +126,61 @@ index d9e25b4..88cb0a6 100644
                 adt_is_compatible(adt, node, "iop-sep,ascwrap-v4")) {
          asc->cpu_base = base;
 diff --git a/src/chainload.c b/src/chainload.c
-index 1dd7c68..1f058ed 100644
+index 1dd7c68..1c82131 100644
 --- a/src/chainload.c
 +++ b/src/chainload.c
-@@ -7,6 +7,7 @@
+@@ -6,14 +6,49 @@
+ #include "adt.h"
  #include "malloc.h"
  #include "memory.h"
++#include "fb.h"
  #include "nvme.h"
++#include "smc.h"
 +#include "soc.h"
  #include "string.h"
  #include "types.h"
  #include "utils.h"
-@@ -47,6 +48,10 @@ int chainload_image(void *image, size_t size, char **vars, size_t var_cnt)
+ #include "xnuboot.h"
+ 
+ #ifdef CHAINLOADING
+-int rust_load_image(const char *spec, void **image, size_t *size);
++int rust_load_image(const char *spec, bool menu, void **image, size_t *size);
++
++static smc_dev_t *chainload_smc;
++
++// For the boot menu: bit 0 volume up, bit 1 volume down, bit 2 side button
++u32 chainload_buttons(void)
++{
++    static const u32 keys[] = {0x62565550, 0x6256444e, 0x62484c44}; // bVUP bVDN bHLD
++    u32 ret = 0;
++
++    for (int i = 0; chainload_smc && i < 3; i++) {
++        u8 v = 0;
++        if (!smc_read(chainload_smc, keys[i], &v, 1) && v)
++            ret |= BIT(i);
++    }
++    return ret;
++}
++
++// Boot menu rows, 96 pixels each, drawn over a cleared screen
++#define MENU_SCALE 3
++#define MENU_ROW   (32 * MENU_SCALE)
++
++void chainload_menu_clear(void)
++{
++    fb_clear((rgb_t){0});
++    fb_text(MENU_ROW / 2, MENU_ROW, "germin8", 7, MENU_SCALE, false);
++    fb_text(MENU_ROW / 2, MENU_ROW * 2 + MENU_ROW / 2, "Volume moves, side boots", 24, 2, false);
++}
++
++void chainload_menu_line(u32 row, const char *text, size_t len, bool selected)
++{
++    fb_text(MENU_ROW / 2, MENU_ROW * (4 + row), text, len, MENU_SCALE, selected);
++}
+ #endif
+ 
+ extern u8 _chainload_stub_start[];
+@@ -47,6 +82,10 @@ int chainload_image(void *image, size_t size, char **vars, size_t var_cnt)
          printf("chainload: Failed to find SEPFW\n");
          return -1;
      }
@@ -37,7 +191,7 @@ index 1dd7c68..1f058ed 100644
  
      image_size += sepfw[1];
      image_size = ALIGN_UP(image_size, SZ_16K);
-@@ -120,13 +125,14 @@ int chainload_load(const char *spec, char **vars, size_t var_cnt)
+@@ -120,13 +159,21 @@ int chainload_load(const char *spec, char **vars, size_t var_cnt)
      size_t size;
      int ret;
  
@@ -49,12 +203,65 @@ index 1dd7c68..1f058ed 100644
          return -1;
      }
  
-     ret = rust_load_image(spec, &image, &size);
+-    ret = rust_load_image(spec, &image, &size);
 -    nvme_shutdown();
++    // Holding volume down at boot opens the menu
++    chainload_smc = smc_init();
++    bool menu = chainload_buttons() & BIT(1);
++
++    ret = rust_load_image(spec, menu, &image, &size);
++    if (chainload_smc)
++        smc_shutdown(chainload_smc);
++    chainload_smc = NULL;
 +    main_storage_shutdown();
      if (ret < 0)
          return ret;
  
+diff --git a/src/fb.c b/src/fb.c
+index fc5c389..56e6050 100644
+--- a/src/fb.c
++++ b/src/fb.c
+@@ -217,6 +217,28 @@ void fb_clear(rgb_t color)
+     fb_update();
+ }
+ 
++// Large text without the console, for the boot menu: the retina font, scaled
++void fb_text(u32 x, u32 y, const char *s, size_t len, u32 scale, bool invert)
++{
++    if (!console.initialized)
++        return;
++
++    for (size_t n = 0; n < len && x + 16 * scale <= fb.width; n++, x += 16 * scale) {
++        u8 c = s[n] < 0x20 || s[n] > 0x7e ? '?' : s[n];
++        const u8 *glyph = _binary_build_font_retina_bin_start + (c - 0x20) * 16 * 32;
++
++        for (u32 i = 0; i < 32 * scale; i++) {
++            for (u32 j = 0; j < 16 * scale; j++) {
++                u8 v = glyph[(i / scale) * 16 + j / scale];
++                if (invert)
++                    v = ~v;
++                fb_set_pixel(x + j, y + i, (rgb_t){.r = v, .g = v, .b = v});
++            }
++        }
++    }
++    fb_update();
++}
++
+ void fb_blit_image(u32 x, u32 y, const struct image *img)
+ {
+     if (!console.initialized)
+diff --git a/src/fb.h b/src/fb.h
+index 08f52f4..d250f7a 100644
+--- a/src/fb.h
++++ b/src/fb.h
+@@ -45,6 +45,7 @@ void fb_blit(u32 x, u32 y, u32 w, u32 h, void *data, u32 stride, pix_fmt_t forma
+ void fb_unblit(u32 x, u32 y, u32 w, u32 h, void *data, u32 stride);
+ void fb_fill(u32 x, u32 y, u32 w, u32 h, rgb_t color);
+ void fb_clear(rgb_t color);
++void fb_text(u32 x, u32 y, const char *s, size_t len, u32 scale, bool invert);
+ void fb_clear_direct(void);
+ 
+ void fb_display_logo(void);
 diff --git a/src/nvme.c b/src/nvme.c
 index e6e3aa0..c6701b9 100644
 --- a/src/nvme.c
@@ -343,3 +550,44 @@ index 3e5e61d..66f76af 100644
          case 2:
              sart->get_entry = sart2_get_entry;
              sart->set_entry = sart2_set_entry;
+diff --git a/src/smc.c b/src/smc.c
+index a37708f..cd5ada2 100644
+--- a/src/smc.c
++++ b/src/smc.c
+@@ -189,6 +189,24 @@ out_free:
+     return NULL;
+ }
+ 
++// Keys up to 4 bytes; the value comes back in the reply itself
++int smc_read(smc_dev_t *smc, u32 key, void *buf, size_t size)
++{
++    assert(size <= 4);
++    u8 id = smc->msgid & 0xF;
++    u64 msg = FIELD_PREP(SMC_MSG_TYPE, SMC_READ_KEY);
++    msg |= FIELD_PREP(SMC_WRITE_KEY_SIZE, size);
++    msg |= FIELD_PREP(SMC_WRITE_KEY_KEY, key);
++
++    int ret = smc_cmd(smc, msg);
++    if (ret)
++        return ret;
++
++    u32 value = FIELD_GET(SMC_RESULT_VALUE, smc->ret[id]);
++    memcpy(buf, &value, size);
++    return 0;
++}
++
+ int smc_write_u32(smc_dev_t *smc, u32 key, u32 value)
+ {
+     memcpy(smc->shmem, &value, sizeof(value));
+diff --git a/src/smc.h b/src/smc.h
+index 731d905..9153497 100644
+--- a/src/smc.h
++++ b/src/smc.h
+@@ -10,6 +10,7 @@
+ typedef struct smc_dev smc_dev_t;
+ 
+ int smc_write_u32(smc_dev_t *smc, u32 key, u32 value);
++int smc_read(smc_dev_t *smc, u32 key, void *buf, size_t size);
+ 
+ smc_dev_t *smc_init(void);
+ void smc_power_on(void);
