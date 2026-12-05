@@ -98,6 +98,6 @@ XS Max unless it says XR.
 6. Stereo puts left on the earpiece and right on the bottom speaker. The mic
    gain is +30 dB in PulseAudio, as iOS does it in software. See
    [audio.md](audio.md).
-7. The AOP firmware runs but resets the SoC, so Linux drives the sensor buses
-   itself. The sensors are polled, with no interrupt or FIFO. See
+7. The AOP firmware boots, but its sensor protocol is unknown, so Linux
+   drives the sensor buses itself. The sensors are polled, with no interrupt or FIFO. See
    [aop.md](aop.md).

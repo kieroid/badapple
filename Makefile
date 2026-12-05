@@ -62,6 +62,7 @@ IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.$(BOARD)*.im4p))
 ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.$(BOARD)ap*.im4p))
 MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/D331p_Multitouch.im4p))
 GFX_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/agx/armfw_g11p.im4p))
+AOP_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/AOP/aopfw-iphone11aop.im4p))
 # The .ipsw file itself, for the wifi and Bluetooth firmware, which sits in the
 # root filesystem image. iOS 16.6.1's is not encrypted.
 IPSW_FILE ?=
@@ -175,6 +176,7 @@ $(IMAGE): FORCE
 	    --enable CONFIG_TOUCHSCREEN_APPLE_MT_SPI \
 	    --enable CONFIG_DRM_AGX \
 	    --enable CONFIG_WWAN --module CONFIG_IOSM --enable CONFIG_MODULE_UNLOAD \
+	    --enable CONFIG_APPLE_AOP_T8020 \
 	    $(KCONFIG_EXTRA)
 	$(MAKE) -C $(KDIR) $(KBUILD) olddefconfig
 	$(MAKE) -C $(KDIR) $(KBUILD) -j$$(nproc) Image.gz
@@ -191,7 +193,8 @@ $(INITRAMFS):
 # Apple never signed; the trustcache is 24 bytes of header with no entries,
 # which is all iBoot wants here.
 images: $(IBOOT)/iBSS.patched.raw $(IBOOT)/devicetree.img4 $(IBOOT)/trustcache.img4 \
-	$(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(if $(wildcard $(TICKET)),$(IBOOT)/gfx.img4)
+	$(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio \
+	$(if $(wildcard $(TICKET)),$(IBOOT)/gfx.img4)
 
 $(IBOOT):
 	mkdir -p $@
@@ -217,6 +220,14 @@ $(IBOOT)/mtfw.cpio: tools/mtfw.py | $(IBOOT)
 	python3 tools/mtfw.py $(IBOOT)/mtfw.plist \
 	    $(IBOOT)/mtfw-root/lib/firmware/apple/d331p-mtfw.bin
 	cd $(IBOOT)/mtfw-root && find . | cpio -o -H newc > ../mtfw.cpio
+
+# The AOP's firmware for aop-t8020, which loads it itself.
+$(IBOOT)/aopfw.cpio: | $(IBOOT)
+	$(call need,$(AOP_IM4P),IPSW=<unpacked ipsw dir>)
+	rm -rf $(IBOOT)/aopfw-root
+	mkdir -p $(IBOOT)/aopfw-root/lib/firmware/apple
+	ipsw img4 im4p extract -o $(IBOOT)/aopfw-root/lib/firmware/apple/aop-iphone11.bin $(AOP_IM4P)
+	cd $(IBOOT)/aopfw-root && find . | cpio -o -H newc > ../aopfw.cpio
 
 # The BCM4377's wifi and Bluetooth firmware, renamed for brcmfmac and
 # hci_bcm4377. Apple's too, so it stays in build/ as well.
@@ -276,7 +287,7 @@ $(IBOOT)/kernelcache-m1n1.img4: $(M1N1) FORCE | $(IBOOT)
 # m1n1 keeps only the last initramfs it finds, so firmware cannot be a second
 # payload. Linux reads cpio archives back to back in one stream, though, so the
 # firmware cpios and our /init go on the end of Hoolock's, inside the same gzip.
-FW_CPIOS = $(wildcard $(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio)
+FW_CPIOS = $(wildcard $(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio)
 BOOT_INITRAMFS = $(IBOOT)/initramfs-fw.gz
 
 $(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init

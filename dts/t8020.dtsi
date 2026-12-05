@@ -805,9 +805,9 @@
 		};
 
 		/*
-		 * The always-on processor. iBoot loads its firmware when sent
-		 * aop.img4 but leaves the CPU stopped. ADT interrupts are
-		 * 190, 189, 192, 191, the same descending pairs as ANS.
+		 * The always-on processor. aop-t8020 loads and boots its
+		 * firmware. ADT interrupts are 190, 189, 192, 191, the same
+		 * descending pairs as ANS.
 		 */
 		aop_mbox: mbox@24a408000 {
 			compatible = "apple,t8020-asc-mailbox",
@@ -831,13 +831,18 @@
 			#iommu-cells = <1>;
 		};
 
+		/*
+		 * Off: the running firmware drives the AOP I2C and SPI masters
+		 * itself, which the Linux sensor drivers below use.
+		 */
 		aop: aop@24a400000 {
 			compatible = "apple,t8020-aop";
 			reg = <0x2 0x4a400000 0x0 0x4000>,
-			      <0x2 0x4ac00000 0x0 0x4000>;
-			reg-names = "asc", "dart";
+			      <0x2 0x4ae00000 0x0 0x190000>;
+			reg-names = "asc", "sram";
 			mboxes = <&aop_mbox>;
 			iommus = <&dart_aop 0>;
+			status = "disabled";
 		};
 
 		/*

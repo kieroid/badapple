@@ -2,8 +2,8 @@
 
 The always-on processor runs the motion and proximity sensors (`accel`,
 `gyro`, `compass`, `pressure`, `prox` under `iop-aop-nub`) and, for the codec,
-a 24 MHz MCLK. Its firmware does not run yet, so Linux drives the sensor
-buses itself.
+a 24 MHz MCLK. `aop-t8020` (`linux-0030`) boots its firmware, but nothing
+talks to it yet, so the node is off and Linux drives the sensor buses itself.
 
 ## Sensor buses
 
@@ -143,28 +143,47 @@ frames through the sequencer from 0x2d; that FIFO is not used.
 
 ## Firmware
 
-`Firmware/AOP/aopfw-iphone11aop.im4p`, sent as `aop.img4` with the TSS
-ticket. iBoot marks the nub `pre-loaded`, adds `segment-ranges` and leaves the
-CPU stopped:
+`Firmware/AOP/aopfw-iphone11aop.im4p` from 16.6.1, a Mach-O without symbols.
+`make images` unpacks it to `/lib/firmware/apple/aop-iphone11.bin` in the
+initramfs. iBoot can preload it too, but only with a ticket, so Linux loads it:
 
-| segment | where | DART address |
+| segment | goes to | AOP address |
 |---|---|---|
 | `__TEXT` | AOP SRAM 0x24ae00000 | 0x1000000 |
 | `__DATA` | AOP SRAM 0x24aebe000 | 0x10be000 |
-| `__ETEXT` | DRAM | 0x116b000 |
-| `__OS_LOG` | DRAM | 0xfd000000 |
+| `__ETEXT` | DRAM, `dart-aop` IOVA 0 | 0x116b000 |
+| `__MISC` | not loaded: the AP registers the firmware uses | |
 
 | what | where |
 |---|---|
-| ASC | 0x24a400000, CPU control +0x44, T8015 mailbox at +0x8000, IRQs 189 to 192 |
-| firmware window | 0x24a050000, `0x4ae00001`: CPU address 0 is the SRAM |
+| ASC | 0x24a400000, CPU control +0x44 (bit 4 runs it), status +0x48 |
+| mailbox | 0x24a408000, T8015 style, IRQs 189 to 192 |
 | `dart-aop` | 0x24ac00000, `dart,t8020`, streams 0 and 15, IRQ 204 |
 
-- `dart-aop` works with Linux's `apple,t8020-dart`. Bypass on stream 15
-  (TCR 0x100, what iOS's PPL writes) resets the SoC at once; iOS also
-  programs the DAPF filters at 0x24ac04000 first.
-- With CPU control bit 4 set the CPU runs, then idles without a HELLO: its
-  timer never fires. After a timebase sync (ASC +0x80c, +0x10030, +0x10038,
-  as `AppleA7IOP` does with `force-timebase-sync`) it gets further and then
-  resets the whole SoC. No log, since `__OS_LOG` needs stream 15. Parked.
-- The image is a Mach-O: `__TEXT` starts at file offset 0x1000.
+To enable it, set the `aop` node to okay and the AOP I2C and SPI nodes to
+disabled. It boots in about 1.7 s and logs over RTKit syslog. It finds the
+proximity sensor and the light sensor.
+
+- SRAM takes 32-bit non-posted stores only. Wider or posted writes reset the
+  SoC.
+- `__ETEXT` must sit at IOVA 0. The firmware's static map (0x1104f18) has
+  physical address 0 for it. Anywhere else, it takes an SError on its first
+  static constructor.
+- `__MISC` lists `{u64 address, u64 size}`: PMGR 0x23d240000, 0x23d284000,
+  0x23d29c030, 0x23d2b4000, 0x23d2c0014, plus 0x22b44c000 and 0x23e430000. The
+  firmware reaches them through `dart-aop` stream 0, with the address cut to
+  32 bits. Map each one there 1:1. iOS uses bypass stream 15 with DAPF
+  filters at 0x24ac04000 instead. That is not needed here.
+- The patchbay in `__DATA` is packed `{fourcc reversed, u32 size, value}`. Only
+  `PRNG` and `ECID` matter. With `ECID` 0 the firmware panics with
+  `PRNG !patchbay`. iBoot also fills `CpAd`, `WrAd`, `SOCR` and `DEVf`, but
+  the firmware boots without them.
+- No doorbell, timebase or PMGR setup is needed.
+- The reset vector writes 0xcafe4b0b to `_rtk_power` (0x1120fc8) on every
+  boot. It is not a suspend marker.
+- A running AOP is left alone. Stopping and restarting it does not work.
+- Debugging: the AOP's D-cache hides its state from the AP. Crash records are
+  the count at 0x111ff78, the type at 0x111ffd0 and the frame at 0x111ffd8
+  (pc +0x100, ESR +0x338, FAR +0x328). To see them, patch the `wfi` sites
+  (0x1085b08, 0x1002030, 0x1002450, 0x10024d0, 0x10024dc) to branch to the
+  set/way clean at 0x1002060. Turning the cache off breaks its LSE atomics.
