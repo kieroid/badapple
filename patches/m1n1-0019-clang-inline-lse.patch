@@ -1,0 +1,17 @@
+diff --git a/src/hv/hv_vm.c b/src/hv/hv_vm.c
+index 1e310cd6..f6957d05 100644
+--- a/src/hv/hv_vm.c
++++ b/src/hv/hv_vm.c
+@@ -1172,10 +1172,10 @@ static void hv_emulate_pt_cas(struct exc_info *ctx, u32 insn, u64 pa)
+ 
+     if ((insn >> 30) == 3) {
+         old = ctx->regs[rs];
+-        __asm__ volatile("casal %0, %2, [%1]" : "+r"(old) : "r"(pa), "r"(ctx->regs[rt]) : "memory");
++        __asm__ volatile(".arch_extension lse\n\tcasal %0, %2, [%1]" : "+r"(old) : "r"(pa), "r"(ctx->regs[rt]) : "memory");
+     } else {
+         u32 old32 = ctx->regs[rs];
+-        __asm__ volatile("casal %w0, %w2, [%1]"
++        __asm__ volatile(".arch_extension lse\n\tcasal %w0, %w2, [%1]"
+                          : "+r"(old32)
+                          : "r"(pa), "r"((u32)ctx->regs[rt])
+                          : "memory");

@@ -1,5 +1,5 @@
 diff --git a/rust/src/chainload.rs b/rust/src/chainload.rs
-index fb420ec..e945dcf 100644
+index fb420ec4..e945dcfb 100644
 --- a/rust/src/chainload.rs
 +++ b/rust/src/chainload.rs
 @@ -5,6 +5,7 @@ use crate::c_size_t;
@@ -110,7 +110,7 @@ index fb420ec..e945dcf 100644
              unsafe {
                  *size = buf.len();
 diff --git a/src/asc.c b/src/asc.c
-index d9e25b4..88cb0a6 100644
+index d9e25b44..88cb0a68 100644
 --- a/src/asc.c
 +++ b/src/asc.c
 @@ -206,6 +206,11 @@ asc_dev_t *asc_init(const char *path)
@@ -126,7 +126,7 @@ index d9e25b4..88cb0a6 100644
                 adt_is_compatible(adt, node, "iop-sep,ascwrap-v4")) {
          asc->cpu_base = base;
 diff --git a/src/chainload.c b/src/chainload.c
-index 1dd7c68..1c82131 100644
+index 1dd7c689..1c82131d 100644
 --- a/src/chainload.c
 +++ b/src/chainload.c
 @@ -6,14 +6,49 @@
@@ -218,7 +218,7 @@ index 1dd7c68..1c82131 100644
          return ret;
  
 diff --git a/src/fb.c b/src/fb.c
-index fc5c389..56e6050 100644
+index fc5c3893..56e60502 100644
 --- a/src/fb.c
 +++ b/src/fb.c
 @@ -217,6 +217,28 @@ void fb_clear(rgb_t color)
@@ -251,7 +251,7 @@ index fc5c389..56e6050 100644
  {
      if (!console.initialized)
 diff --git a/src/fb.h b/src/fb.h
-index 08f52f4..d250f7a 100644
+index 08f52f49..d250f7a0 100644
 --- a/src/fb.h
 +++ b/src/fb.h
 @@ -45,6 +45,7 @@ void fb_blit(u32 x, u32 y, u32 w, u32 h, void *data, u32 stride, pix_fmt_t forma
@@ -263,10 +263,10 @@ index 08f52f4..d250f7a 100644
  
  void fb_display_logo(void);
 diff --git a/src/nvme.c b/src/nvme.c
-index e6e3aa0..c6701b9 100644
+index 120c8d4c..377e77e4 100644
 --- a/src/nvme.c
 +++ b/src/nvme.c
-@@ -3,10 +3,12 @@
+@@ -3,11 +3,13 @@
  #include "adt.h"
  #include "assert.h"
  #include "malloc.h"
@@ -275,11 +275,12 @@ index e6e3aa0..c6701b9 100644
  #include "pmgr.h"
  #include "rtkit.h"
  #include "sart.h"
+ #include "smc.h"
 +#include "soc.h"
  #include "string.h"
  #include "utils.h"
  
-@@ -62,6 +64,8 @@
+@@ -63,6 +65,8 @@
  #define NVME_ADMIN_CMD_CREATE_SQ 0x01
  #define NVME_ADMIN_CMD_DELETE_CQ 0x04
  #define NVME_ADMIN_CMD_CREATE_CQ 0x05
@@ -288,7 +289,7 @@ index e6e3aa0..c6701b9 100644
  #define NVME_QUEUE_CONTIGUOUS    BIT(0)
  
  #define NVME_CMD_FLUSH 0x00
-@@ -73,6 +77,8 @@
+@@ -74,6 +78,8 @@
  
  #define NVME_IOSQES_128 128
  
@@ -297,7 +298,7 @@ index e6e3aa0..c6701b9 100644
  struct nvme_command {
      u8 opcode;
      u8 flags;
-@@ -131,6 +137,7 @@ static_assert(sizeof(struct apple_nvmmu_tcb) == 128, "invalid apple_nvmmu_tcb si
+@@ -132,6 +138,7 @@ static_assert(sizeof(struct apple_nvmmu_tcb) == 128, "invalid apple_nvmmu_tcb si
  
  static enum {
      NVME_T8015 = 2,
@@ -305,7 +306,7 @@ index e6e3aa0..c6701b9 100644
      NVME_T8103 = 4,
      NVME_T8132 = 5,
  } nvme_type;
-@@ -151,7 +158,7 @@ static struct nvme_queue adminq, ioq;
+@@ -155,7 +162,7 @@ static struct nvme_queue adminq, ioq;
  static bool alloc_queue(struct nvme_queue *q, bool adminq)
  {
      size_t cmdq_size;
@@ -314,7 +315,7 @@ index e6e3aa0..c6701b9 100644
          cmdq_size = nvme_queue_size * sizeof(*q->cmds);
      else
          cmdq_size = nvme_queue_size * NVME_IOSQES_128;
-@@ -166,16 +173,20 @@ static bool alloc_queue(struct nvme_queue *q, bool adminq)
+@@ -170,16 +177,20 @@ static bool alloc_queue(struct nvme_queue *q, bool adminq)
      if (!q->cqes)
          goto free_cmds;
  
@@ -338,7 +339,7 @@ index e6e3aa0..c6701b9 100644
      q->cq_head = 0;
      q->cq_phase = 1;
      q->adminq = adminq;
-@@ -195,6 +206,19 @@ static void free_queue(struct nvme_queue *q)
+@@ -199,6 +210,19 @@ static void free_queue(struct nvme_queue *q)
      free(q->cqes);
  }
  
@@ -355,10 +356,10 @@ index e6e3aa0..c6701b9 100644
 +           nvme_sart_allow(q->tcbs, NVMMU_TCBS * sizeof(*q->tcbs));
 +}
 +
- static void nvme_poll_syslog(void)
+ static void nvme_poll_rtkit(void)
  {
      struct rtkit_message msg;
-@@ -235,8 +259,21 @@ static bool nvme_ctrl_shutdown(void)
+@@ -253,8 +277,21 @@ static bool nvme_ctrl_shutdown(void)
      return FIELD_GET(NVME_CSTS_SHST, read32(nvme_base + NVME_CSTS)) == NVME_CSTS_SHST_DONE;
  }
  
@@ -381,7 +382,7 @@ index e6e3aa0..c6701b9 100644
   * Returns: Expected tag in CQ
   */
  static u8 nvme_submit_command_t8015(struct nvme_queue *q, struct nvme_command *cmd)
-@@ -244,7 +281,7 @@ static u8 nvme_submit_command_t8015(struct nvme_queue *q, struct nvme_command *c
+@@ -262,7 +299,7 @@ static u8 nvme_submit_command_t8015(struct nvme_queue *q, struct nvme_command *c
      u8 tag = q->sq_tail;
      struct nvme_command *queue_cmd;
  
@@ -390,7 +391,7 @@ index e6e3aa0..c6701b9 100644
          queue_cmd = &q->cmds[tag];
      else
          queue_cmd = (void *)q->cmds + (tag * NVME_IOSQES_128);
-@@ -252,6 +289,10 @@ static u8 nvme_submit_command_t8015(struct nvme_queue *q, struct nvme_command *c
+@@ -270,6 +307,10 @@ static u8 nvme_submit_command_t8015(struct nvme_queue *q, struct nvme_command *c
      memcpy(queue_cmd, cmd, sizeof(*cmd));
  
      queue_cmd->tag = ++(q->sq_tail);
@@ -401,7 +402,7 @@ index e6e3aa0..c6701b9 100644
      if (q->sq_tail == nvme_queue_size)
          q->sq_tail = 0;
  
-@@ -281,19 +322,7 @@ static u8 nvme_submit_command_t8103(struct nvme_queue *q, struct nvme_command *c
+@@ -299,19 +340,7 @@ static u8 nvme_submit_command_t8103(struct nvme_queue *q, struct nvme_command *c
  
      tcb = &q->tcbs[tag];
      queue_cmd->tag = tag;
@@ -422,7 +423,7 @@ index e6e3aa0..c6701b9 100644
  
      /* make sure ANS3 can see the command and tcb before triggering it */
      dma_wmb();
-@@ -326,6 +355,7 @@ static bool nvme_exec_command(struct nvme_queue *q, struct nvme_command *cmd, u6
+@@ -344,6 +373,7 @@ static bool nvme_exec_command(struct nvme_queue *q, struct nvme_command *cmd, u6
  
          /* we need a DMA read barrier here since the CQ will be updated using DMA */
          dma_rmb();
@@ -430,7 +431,7 @@ index e6e3aa0..c6701b9 100644
          memcpy(&cqe, &q->cqes[q->cq_head], sizeof(cqe));
          if ((cqe.status & 1) != q->cq_phase)
              continue;
-@@ -338,7 +368,7 @@ static bool nvme_exec_command(struct nvme_queue *q, struct nvme_command *cmd, u6
+@@ -356,7 +386,7 @@ static bool nvme_exec_command(struct nvme_queue *q, struct nvme_command *cmd, u6
              printf("nvme: invalid tag in CQ: expected %d but got %d\n", cq_tag, cqe.tag);
          }
  
@@ -439,7 +440,7 @@ index e6e3aa0..c6701b9 100644
              write32(nvmmu_base + NVMMU_TCB_INVAL, cqe.tag);
              if (read32(nvmmu_base + NVMMU_TCB_STAT))
                  printf("nvme: NVMMU invalidation for tag %d failed\n", cqe.tag);
-@@ -389,6 +419,9 @@ bool nvme_init(void)
+@@ -463,6 +493,9 @@ bool nvme_init(void)
      if (adt_is_compatible(adt, node, "iop-ans2,t8015"))
          // A11 has NVMe with normal submission queues and 16 tags.
          nvme_type = NVME_T8015;
@@ -449,7 +450,7 @@ index e6e3aa0..c6701b9 100644
      else if (adt_get_property(adt, node, "nvme-secure-bar"))
          // M4+ generations have the nvme-secure-bar property and 10+ regs.
          // They use reg[3] for NVMMU registers and reg[9] for NVMe registers,
-@@ -446,6 +479,18 @@ bool nvme_init(void)
+@@ -527,6 +560,18 @@ bool nvme_init(void)
      if (!nvme_rtkit)
          goto out_sart;
  
@@ -468,7 +469,7 @@ index e6e3aa0..c6701b9 100644
      if (!rtkit_boot(nvme_rtkit))
          goto out_rtkit;
  
-@@ -462,6 +507,11 @@ bool nvme_init(void)
+@@ -543,6 +588,11 @@ bool nvme_init(void)
          write32(nvmmu_base + NVMMU_NUM, nvme_queue_size - 1);
          write64_lo_hi(nvmmu_base + NVMMU_ASQ_BASE, (u64)adminq.tcbs);
          write64_lo_hi(nvmmu_base + NVMMU_IOSQ_BASE, (u64)ioq.tcbs);
@@ -480,7 +481,7 @@ index e6e3aa0..c6701b9 100644
      }
  
      /* setup admin queue */
-@@ -480,6 +530,17 @@ bool nvme_init(void)
+@@ -561,6 +611,17 @@ bool nvme_init(void)
      /* setup IO queue */
      struct nvme_command cmd;
  
@@ -498,7 +499,7 @@ index e6e3aa0..c6701b9 100644
      memset(&cmd, 0, sizeof(cmd));
      cmd.opcode = NVME_ADMIN_CMD_CREATE_CQ;
      cmd.prp1 = (u64)ioq.cqes;
-@@ -490,6 +551,9 @@ bool nvme_init(void)
+@@ -571,6 +632,9 @@ bool nvme_init(void)
          printf("nvme: create cq command failed\n");
          goto out_disable_ctrl;
      }
@@ -508,7 +509,7 @@ index e6e3aa0..c6701b9 100644
  
      memset(&cmd, 0, sizeof(cmd));
      cmd.opcode = NVME_ADMIN_CMD_CREATE_SQ;
-@@ -502,6 +566,8 @@ bool nvme_init(void)
+@@ -583,6 +647,8 @@ bool nvme_init(void)
          printf("nvme: create sq command failed\n");
          goto out_delete_cq;
      }
@@ -517,7 +518,7 @@ index e6e3aa0..c6701b9 100644
  
      if (nvme_type == NVME_T8132) {
          // Extra write required to set up the IO queues on M4+.
-@@ -662,5 +728,14 @@ bool nvme_read(u32 nsid, u64 lba, void *buffer)
+@@ -755,5 +821,14 @@ bool nvme_read(u32 nsid, u64 lba, void *buffer)
      cmd.cdw11 = lba >> 32;
      cmd.cdw12 = 0; // #blocks, 0-based -> 1 block a 4096 bytes
  
@@ -534,7 +535,7 @@ index e6e3aa0..c6701b9 100644
 +    return ret;
  }
 diff --git a/src/sart.c b/src/sart.c
-index 3e5e61d..66f76af 100644
+index 3e5e61d5..66f76aff 100644
 --- a/src/sart.c
 +++ b/src/sart.c
 @@ -230,6 +230,12 @@ sart_dev_t *sart_init(const char *adt_path)
@@ -551,10 +552,10 @@ index 3e5e61d..66f76af 100644
              sart->get_entry = sart2_get_entry;
              sart->set_entry = sart2_set_entry;
 diff --git a/src/smc.c b/src/smc.c
-index a37708f..cd5ada2 100644
+index ddc084c5..8d257ed6 100644
 --- a/src/smc.c
 +++ b/src/smc.c
-@@ -189,6 +189,24 @@ out_free:
+@@ -244,6 +244,24 @@ out_free:
      return NULL;
  }
  
@@ -580,7 +581,7 @@ index a37708f..cd5ada2 100644
  {
      memcpy(smc->shmem, &value, sizeof(value));
 diff --git a/src/smc.h b/src/smc.h
-index 731d905..9153497 100644
+index bd7cd7c7..33cc3631 100644
 --- a/src/smc.h
 +++ b/src/smc.h
 @@ -10,6 +10,7 @@
