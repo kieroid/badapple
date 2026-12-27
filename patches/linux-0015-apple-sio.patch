@@ -1,8 +1,8 @@
 diff --git a/drivers/dma/Kconfig b/drivers/dma/Kconfig
-index ae6a682c9..84cf0bf1d 100644
+index 01f96a825..fb1252f82 100644
 --- a/drivers/dma/Kconfig
 +++ b/drivers/dma/Kconfig
-@@ -92,6 +92,16 @@ config APPLE_ADMAC
+@@ -102,6 +102,16 @@ config APPLE_ADMAC
  	help
  	  Enable support for Audio DMA Controller found on Apple Silicon SoCs.
  
@@ -20,12 +20,12 @@ index ae6a682c9..84cf0bf1d 100644
  	tristate "Arm DMA-350 support"
  	depends on ARM || ARM64 || COMPILE_TEST
 diff --git a/drivers/dma/Makefile b/drivers/dma/Makefile
-index 14aa08662..edea48f90 100644
+index f62d12b08..9b1a0f354 100644
 --- a/drivers/dma/Makefile
 +++ b/drivers/dma/Makefile
-@@ -17,6 +17,7 @@ obj-$(CONFIG_ALTERA_MSGDMA) += altera-msgdma.o
- obj-$(CONFIG_AMBA_PL08X) += amba-pl08x.o
+@@ -18,6 +18,7 @@ obj-$(CONFIG_AMBA_PL08X) += amba-pl08x.o
  obj-$(CONFIG_AMCC_PPC440SPE_ADMA) += ppc4xx/
+ obj-$(CONFIG_AMLOGIC_DMA) += amlogic-dma.o
  obj-$(CONFIG_APPLE_ADMAC) += apple-admac.o
 +obj-$(CONFIG_APPLE_SIO) += apple-sio.o
  obj-$(CONFIG_ARM_DMA350) += arm-dma350.o

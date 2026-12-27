@@ -1,8 +1,8 @@
 diff --git a/drivers/hwmon/Kconfig b/drivers/hwmon/Kconfig
-index fecff8610..a148ae3b8 100644
+index 37d861193..56bd29037 100644
 --- a/drivers/hwmon/Kconfig
 +++ b/drivers/hwmon/Kconfig
-@@ -377,6 +377,17 @@ config SENSORS_FAM15H_POWER
+@@ -400,6 +400,17 @@ config SENSORS_FAM15H_POWER
  	  This driver can also be built as a module. If so, the module
  	  will be called fam15h_power.
  
@@ -21,10 +21,10 @@ index fecff8610..a148ae3b8 100644
  	tristate "Apple SMC (Motion sensor, light sensor, keyboard backlight)"
  	depends on INPUT && X86
 diff --git a/drivers/hwmon/Makefile b/drivers/hwmon/Makefile
-index 1229b6b39..234ed189a 100644
+index d4c345ed7..5b05a2c9c 100644
 --- a/drivers/hwmon/Makefile
 +++ b/drivers/hwmon/Makefile
-@@ -47,6 +47,7 @@ obj-$(CONFIG_SENSORS_ADT7462)	+= adt7462.o
+@@ -48,6 +48,7 @@ obj-$(CONFIG_SENSORS_ADT7462)	+= adt7462.o
  obj-$(CONFIG_SENSORS_ADT7470)	+= adt7470.o
  obj-$(CONFIG_SENSORS_ADT7475)	+= adt7475.o
  obj-$(CONFIG_SENSORS_AHT10)	+= aht10.o

@@ -1,10 +1,10 @@
 diff --git a/drivers/nvme/host/apple.c b/drivers/nvme/host/apple.c
-index c63e28c75..5f6e1780e 100644
+index 7e104f43e..a5c35a8a5 100644
 --- a/drivers/nvme/host/apple.c
 +++ b/drivers/nvme/host/apple.c
-@@ -42,6 +42,23 @@
- #define APPLE_ANS_ACQ_DB  0x1004
- #define APPLE_ANS_IOCQ_DB 0x100c
+@@ -48,6 +48,23 @@
+ 
+ #define APPLE_ANS_T8103_MAX_PEND_CMDS_CTRL 0x1210
  
 +/*
 + * Where ANS2 wants the IO queue base addresses, on top of the Create IO CQ and
@@ -23,10 +23,10 @@ index c63e28c75..5f6e1780e 100644
 +#define APPLE_ANS_IOSQ_BASE 0x1200
 +#define APPLE_ANS_IOCQ_BASE 0x1208
 +
- #define APPLE_ANS_MAX_PEND_CMDS_CTRL 0x1210
- 
  #define APPLE_ANS_BOOT_STATUS	 0x1300
-@@ -68,6 +85,12 @@
+ #define APPLE_ANS_BOOT_STATUS_OK 0xde71ce55
+ 
+@@ -72,6 +89,12 @@
   * The controller also doesn't support async event such that no space must
   * be reserved for NVME_NR_AEN_COMMANDS.
   */
@@ -39,7 +39,7 @@ index c63e28c75..5f6e1780e 100644
  #define APPLE_NVME_AQ_DEPTH	   2
  #define APPLE_NVME_AQ_MQ_TAG_DEPTH (APPLE_NVME_AQ_DEPTH - 1)
  
-@@ -182,9 +205,28 @@ struct apple_nvme_iod {
+@@ -186,10 +209,29 @@ struct apple_nvme_iod {
  	struct scatterlist *sg;
  };
  
@@ -54,6 +54,7 @@ index c63e28c75..5f6e1780e 100644
 -	bool has_lsq_nvmmu;
 +	bool has_nvmmu;
 +	bool has_linear_sq;
+ 	bool needs_ioq_register;
  	u32 max_queue_depth;
 +	/*
 +	 * How many translation blocks the NVMMU is told to hold. This is the
@@ -69,7 +70,7 @@ index c63e28c75..5f6e1780e 100644
  };
  
  struct apple_nvme {
-@@ -304,14 +346,48 @@ static void apple_nvmmu_inval(struct apple_nvme_queue *q, unsigned int tag)
+@@ -309,14 +351,48 @@ static void apple_nvmmu_inval(struct apple_nvme_queue *q, unsigned int tag)
  				     "NVMMU TCB invalidation failed\n");
  }
  
@@ -120,7 +121,7 @@ index c63e28c75..5f6e1780e 100644
  		memcpy(&q->sqes[q->sq_tail], cmd, sizeof(*cmd));
  	else
  		memcpy((void *)q->sqes + (q->sq_tail << APPLE_NVME_IOSQES),
-@@ -325,26 +401,13 @@ static void apple_nvme_submit_cmd_t8015(struct apple_nvme_queue *q,
+@@ -330,26 +406,13 @@ static void apple_nvme_submit_cmd_t8015(struct apple_nvme_queue *q,
  }
  
  
@@ -149,7 +150,7 @@ index c63e28c75..5f6e1780e 100644
  	memcpy(&q->sqes[tag], cmd, sizeof(*cmd));
  
  	/*
-@@ -637,7 +700,7 @@ static inline void apple_nvme_handle_cqe(struct apple_nvme_queue *q,
+@@ -642,7 +705,7 @@ static inline void apple_nvme_handle_cqe(struct apple_nvme_queue *q,
  	__u16 command_id = READ_ONCE(cqe->command_id);
  	struct request *req;
  
@@ -158,7 +159,7 @@ index c63e28c75..5f6e1780e 100644
  		apple_nvmmu_inval(q, command_id);
  
  	req = nvme_find_rq(apple_nvme_queue_tagset(anv, q), command_id);
-@@ -814,10 +877,10 @@ static blk_status_t apple_nvme_queue_rq(struct blk_mq_hw_ctx *hctx,
+@@ -819,10 +882,10 @@ static blk_status_t apple_nvme_queue_rq(struct blk_mq_hw_ctx *hctx,
  
  	nvme_start_request(req);
  
@@ -172,7 +173,7 @@ index c63e28c75..5f6e1780e 100644
  
  	return BLK_STS_OK;
  
-@@ -1028,8 +1091,8 @@ static void apple_nvme_init_queue(struct apple_nvme_queue *q)
+@@ -1033,8 +1096,8 @@ static void apple_nvme_init_queue(struct apple_nvme_queue *q)
  	q->sq_tail = 0;
  	q->cq_head = 0;
  	q->cq_phase = 1;
@@ -183,7 +184,7 @@ index c63e28c75..5f6e1780e 100644
  			* sizeof(struct apple_nvmmu_tcb));
  	memset(q->cqes, 0, depth * sizeof(struct nvme_completion));
  	apple_nvme_enable_queue(q);
-@@ -1090,6 +1153,33 @@ static void apple_nvme_reset_work(struct work_struct *work)
+@@ -1095,6 +1158,33 @@ static void apple_nvme_reset_work(struct work_struct *work)
  		if (ret)
  			goto out;
  
@@ -217,7 +218,7 @@ index c63e28c75..5f6e1780e 100644
  		writel(APPLE_ANS_COPROC_CPU_CONTROL_RUN,
  		       anv->mmio_coproc + APPLE_ANS_COPROC_CPU_CONTROL);
  
-@@ -1124,21 +1214,20 @@ static void apple_nvme_reset_work(struct work_struct *work)
+@@ -1129,14 +1219,12 @@ static void apple_nvme_reset_work(struct work_struct *work)
  
  	dma_set_max_seg_size(anv->dev, 0xffffffff);
  
@@ -233,9 +234,11 @@ index c63e28c75..5f6e1780e 100644
  
 +	if (anv->hw->has_nvmmu) {
  		/* Allow as many pending command as possible for both queues */
- 		writel(anv->hw->max_queue_depth
- 			| (anv->hw->max_queue_depth << 16), anv->mmio_nvme
- 			+ APPLE_ANS_MAX_PEND_CMDS_CTRL);
+ 		if (!anv->hw->needs_ioq_register) {
+ 			/*
+@@ -1149,8 +1237,9 @@ static void apple_nvme_reset_work(struct work_struct *work)
+ 				+ APPLE_ANS_T8103_MAX_PEND_CMDS_CTRL);
+ 		}
  
 -		/* Setup the NVMMU for the maximum admin and IO queue depth */
 -		writel(anv->hw->max_queue_depth - 1,
@@ -245,7 +248,7 @@ index c63e28c75..5f6e1780e 100644
  			anv->mmio_nvme + APPLE_NVMMU_NUM_TCBS);
  	}
  
-@@ -1149,7 +1238,7 @@ static void apple_nvme_reset_work(struct work_struct *work)
+@@ -1161,7 +1250,7 @@ static void apple_nvme_reset_work(struct work_struct *work)
  	writeq(anv->adminq.sq_dma_addr, anv->mmio_nvme + NVME_REG_ASQ);
  	writeq(anv->adminq.cq_dma_addr, anv->mmio_nvme + NVME_REG_ACQ);
  
@@ -254,7 +257,7 @@ index c63e28c75..5f6e1780e 100644
  		/* Setup NVMMU for both queues */
  		writeq(anv->adminq.tcb_dma_addr,
  			anv->mmio_nvme + APPLE_NVMMU_ASQ_TCB_BASE);
-@@ -1181,24 +1270,42 @@ static void apple_nvme_reset_work(struct work_struct *work)
+@@ -1193,14 +1282,40 @@ static void apple_nvme_reset_work(struct work_struct *work)
  	if (ret)
  		goto out;
  
@@ -293,6 +296,11 @@ index c63e28c75..5f6e1780e 100644
 +		writeq(anv->ioq.sq_dma_addr,
 +		       anv->mmio_nvme + APPLE_ANS_IOSQ_BASE);
  
+ 	if (anv->hw->needs_ioq_register) {
+ 		writeq(anv->ioq.cq_dma_addr,
+@@ -1213,14 +1328,6 @@ static void apple_nvme_reset_work(struct work_struct *work)
+ 	}
+ 
  	apple_nvme_init_queue(&anv->ioq);
 -	nr_io_queues = 1;
 -	ret = nvme_set_queue_count(&anv->ctrl, &nr_io_queues);
@@ -305,7 +313,7 @@ index c63e28c75..5f6e1780e 100644
  
  	anv->ctrl.queue_count = nr_io_queues + 1;
  
-@@ -1347,11 +1454,45 @@ static int apple_nvme_alloc_tagsets(struct apple_nvme *anv)
+@@ -1369,11 +1476,45 @@ static int apple_nvme_alloc_tagsets(struct apple_nvme *anv)
  	return 0;
  }
  
@@ -351,7 +359,7 @@ index c63e28c75..5f6e1780e 100644
  
  	q->cqes = dmam_alloc_coherent(anv->dev,
  				      depth * sizeof(struct nvme_completion),
-@@ -1359,7 +1500,17 @@ static int apple_nvme_queue_alloc(struct apple_nvme *anv,
+@@ -1381,7 +1522,17 @@ static int apple_nvme_queue_alloc(struct apple_nvme *anv,
  	if (!q->cqes)
  		return -ENOMEM;
  
@@ -370,7 +378,7 @@ index c63e28c75..5f6e1780e 100644
  		iosq_size = depth * sizeof(struct nvme_command);
  	else
  		iosq_size = depth << APPLE_NVME_IOSQES;
-@@ -1369,17 +1520,27 @@ static int apple_nvme_queue_alloc(struct apple_nvme *anv,
+@@ -1391,17 +1542,27 @@ static int apple_nvme_queue_alloc(struct apple_nvme *anv,
  	if (!q->sqes)
  		return -ENOMEM;
  
@@ -400,7 +408,7 @@ index c63e28c75..5f6e1780e 100644
  	}
  
  	/*
-@@ -1501,7 +1662,7 @@ static struct apple_nvme *apple_nvme_alloc(struct platform_device *pdev)
+@@ -1521,7 +1682,7 @@ static struct apple_nvme *apple_nvme_alloc(struct platform_device *pdev)
  		goto put_dev;
  	}
  
@@ -409,11 +417,12 @@ index c63e28c75..5f6e1780e 100644
  		anv->adminq.sq_db = anv->mmio_nvme + APPLE_ANS_LINEAR_ASQ_DB;
  		anv->adminq.cq_db = anv->mmio_nvme + APPLE_ANS_ACQ_DB;
  		anv->ioq.sq_db = anv->mmio_nvme + APPLE_ANS_LINEAR_IOSQ_DB;
-@@ -1698,17 +1859,38 @@ static DEFINE_SIMPLE_DEV_PM_OPS(apple_nvme_pm_ops, apple_nvme_suspend,
+@@ -1718,25 +1879,46 @@ static DEFINE_SIMPLE_DEV_PM_OPS(apple_nvme_pm_ops, apple_nvme_suspend,
  				apple_nvme_resume);
  
  static const struct apple_nvme_hw apple_nvme_t8015_hw = {
 -	.has_lsq_nvmmu = false,
+-	.needs_ioq_register = false,
 +	.has_nvmmu = false,
 +	.has_linear_sq = false,
 +	.max_queue_depth = 16,
@@ -438,8 +447,18 @@ index c63e28c75..5f6e1780e 100644
  
  static const struct apple_nvme_hw apple_nvme_t8103_hw = {
 -	.has_lsq_nvmmu = true,
+-	.needs_ioq_register = false,
 +	.has_nvmmu = true,
 +	.has_linear_sq = true,
+ 	.max_queue_depth = 64,
++	.nvmmu_tcbs = 64,
+ };
+ 
+ static const struct apple_nvme_hw apple_nvme_t8132_hw = {
+-	.has_lsq_nvmmu = true,
++	.has_nvmmu = true,
++	.has_linear_sq = true,
+ 	.needs_ioq_register = true,
  	.max_queue_depth = 64,
 +	.nvmmu_tcbs = 64,
  };
@@ -448,5 +467,5 @@ index c63e28c75..5f6e1780e 100644
  	{ .compatible = "apple,t8015-nvme-ans2", .data = &apple_nvme_t8015_hw },
 +	{ .compatible = "apple,t8020-nvme-ans2", .data = &apple_nvme_t8020_hw },
  	{ .compatible = "apple,t8103-nvme-ans2", .data = &apple_nvme_t8103_hw },
+ 	{ .compatible = "apple,t8132-nvme-ans2", .data = &apple_nvme_t8132_hw },
  	{ .compatible = "apple,nvme-ans2", .data = &apple_nvme_t8103_hw },
- 	{},

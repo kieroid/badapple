@@ -1,5 +1,5 @@
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
-index 55f4d7b97..0749399db 100644
+index e0ff122e1..cd4571b91 100644
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
 @@ -2646,6 +2646,15 @@ static int brcmf_pcie_pm_enter_D3(struct device *dev)
@@ -18,7 +18,7 @@ index 55f4d7b97..0749399db 100644
  	devinfo->mbdata_completed = false;
  	brcmf_pcie_send_mb_data(devinfo, BRCMF_H2D_HOST_D3_INFORM);
  
-@@ -2676,6 +2685,13 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
+@@ -2680,6 +2689,13 @@ static int brcmf_pcie_pm_leave_D3(struct device *dev)
  	devinfo = bus->bus_priv.pcie->devinfo;
  	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
  

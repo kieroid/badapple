@@ -1,5 +1,5 @@
 diff --git a/drivers/usb/dwc2/gadget.c b/drivers/usb/dwc2/gadget.c
-index 102169b40..45fa5b27f 100644
+index adc3df0ca..1dd784990 100644
 --- a/drivers/usb/dwc2/gadget.c
 +++ b/drivers/usb/dwc2/gadget.c
 @@ -22,6 +22,7 @@
@@ -10,7 +10,7 @@ index 102169b40..45fa5b27f 100644
  
  #include <linux/usb/ch9.h>
  #include <linux/usb/gadget.h>
-@@ -3705,6 +3706,8 @@ static void dwc2_gadget_handle_incomplete_isoc_out(struct dwc2_hsotg *hsotg)
+@@ -3784,6 +3785,8 @@ static void dwc2_gadget_handle_incomplete_isoc_out(struct dwc2_hsotg *hsotg)
   * @irq: The IRQ number triggered
   * @pw: The pw value when registered the handler.
   */
@@ -19,7 +19,7 @@ index 102169b40..45fa5b27f 100644
  static irqreturn_t dwc2_hsotg_irq(int irq, void *pw)
  {
  	struct dwc2_hsotg *hsotg = pw;
-@@ -3755,6 +3758,7 @@ static irqreturn_t dwc2_hsotg_irq(int irq, void *pw)
+@@ -3834,6 +3837,7 @@ static irqreturn_t dwc2_hsotg_irq(int irq, void *pw)
  
  		/* Report disconnection if it is not already done. */
  		dwc2_hsotg_disconnect(hsotg);
@@ -27,7 +27,7 @@ index 102169b40..45fa5b27f 100644
  
  		/* Reset device address to zero */
  		dwc2_clear_bit(hsotg, DCFG, DCFG_DEVADDR_MASK);
-@@ -4522,6 +4526,164 @@ static void dwc2_hsotg_init(struct dwc2_hsotg *hsotg)
+@@ -4601,6 +4605,164 @@ static void dwc2_hsotg_init(struct dwc2_hsotg *hsotg)
  		dwc2_set_bit(hsotg, GAHBCFG, GAHBCFG_DMA_EN);
  }
  
@@ -192,7 +192,7 @@ index 102169b40..45fa5b27f 100644
  /**
   * dwc2_hsotg_udc_start - prepare the udc for work
   * @gadget: The usb gadget state
-@@ -4577,6 +4739,13 @@ static int dwc2_hsotg_udc_start(struct usb_gadget *gadget,
+@@ -4656,6 +4818,13 @@ static int dwc2_hsotg_udc_start(struct usb_gadget *gadget,
  	}
  
  	hsotg->enabled = 0;
@@ -206,7 +206,7 @@ index 102169b40..45fa5b27f 100644
  	spin_unlock_irqrestore(&hsotg->lock, flags);
  
  	gadget->sg_supported = using_desc_dma(hsotg);
-@@ -4705,6 +4874,18 @@ static int dwc2_hsotg_pullup(struct usb_gadget *gadget, int is_on)
+@@ -4784,6 +4953,18 @@ static int dwc2_hsotg_pullup(struct usb_gadget *gadget, int is_on)
  		/* Enable ACG feature in device mode,if supported */
  		dwc2_enable_acg(hsotg);
  		dwc2_hsotg_core_connect(hsotg);

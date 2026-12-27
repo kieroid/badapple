@@ -1,5 +1,5 @@
 diff --git a/drivers/iio/light/Kconfig b/drivers/iio/light/Kconfig
-index f23bbce12..631d31746 100644
+index 462fff1dd..be6c2b3f2 100644
 --- a/drivers/iio/light/Kconfig
 +++ b/drivers/iio/light/Kconfig
 @@ -185,6 +185,13 @@ config BH1780
@@ -17,7 +17,7 @@ index f23bbce12..631d31746 100644
  	depends on I2C
  	tristate "CM32181 driver"
 diff --git a/drivers/iio/light/Makefile b/drivers/iio/light/Makefile
-index 64e354c49..6bb9d1867 100644
+index 6672ed01a..a06b2117a 100644
 --- a/drivers/iio/light/Makefile
 +++ b/drivers/iio/light/Makefile
 @@ -19,6 +19,7 @@ obj-$(CONFIG_AS73211)		+= as73211.o

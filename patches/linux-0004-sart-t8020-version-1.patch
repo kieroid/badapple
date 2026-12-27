@@ -1,5 +1,5 @@
 diff --git a/drivers/soc/apple/sart.c b/drivers/soc/apple/sart.c
-index 66b99955b..168f40050 100644
+index 520396e8b..85325957d 100644
 --- a/drivers/soc/apple/sart.c
 +++ b/drivers/soc/apple/sart.c
 @@ -140,6 +140,33 @@ static void sart2_set_entry(struct apple_sart *sart, int index, u8 flags,

@@ -1,0 +1,79 @@
+diff --git a/drivers/iommu/iommu.c b/drivers/iommu/iommu.c
+index cd1bca7ed..71267953a 100644
+--- a/drivers/iommu/iommu.c
++++ b/drivers/iommu/iommu.c
+@@ -117,6 +117,7 @@ static const char * const iommu_group_resv_type_string[] = {
+ 	[IOMMU_RESV_RESERVED]			= "reserved",
+ 	[IOMMU_RESV_MSI]			= "msi",
+ 	[IOMMU_RESV_SW_MSI]			= "msi",
++	[IOMMU_RESV_TRANSLATED]			= "translated",
+ };
+ 
+ #define IOMMU_CMD_LINE_DMA_API		BIT(0)
+@@ -1220,6 +1221,18 @@ static int iommu_create_device_direct_mappings(struct iommu_domain *domain,
+ 		if (entry->type == IOMMU_RESV_DIRECT)
+ 			dev->iommu->require_direct = 1;
+ 
++		/* Called once per device and again per domain: map once. */
++		if (entry->type == IOMMU_RESV_TRANSLATED &&
++		    iommu_is_dma_domain(domain)) {
++			if (iommu_iova_to_phys(domain, entry->start))
++				continue;
++			ret = iommu_map(domain, entry->start, entry->phys,
++					entry->length, entry->prot, GFP_KERNEL);
++			if (ret)
++				goto out;
++			continue;
++		}
++
+ 		if ((entry->type != IOMMU_RESV_DIRECT &&
+ 		     entry->type != IOMMU_RESV_DIRECT_RELAXABLE) ||
+ 		    !iommu_is_dma_domain(domain))
+diff --git a/drivers/iommu/of_iommu.c b/drivers/iommu/of_iommu.c
+index a18bb60f6..aa3815081 100644
+--- a/drivers/iommu/of_iommu.c
++++ b/drivers/iommu/of_iommu.c
+@@ -185,6 +185,10 @@ iommu_resv_region_get_type(struct device *dev,
+ 	if (start == phys->start && end == phys->end)
+ 		return IOMMU_RESV_DIRECT;
+ 
++	/* Mapped at iova instead, the way firmware carveouts are. */
++	if (resource_size(phys) == length)
++		return IOMMU_RESV_TRANSLATED;
++
+ 	dev_warn(dev, "treating non-direct mapping [%pr] -> [%pap-%pap] as reservation\n", phys,
+ 		 &start, &end);
+ 	return IOMMU_RESV_RESERVED;
+@@ -260,8 +264,10 @@ void of_iommu_get_resv_regions(struct device *dev, struct list_head *list)
+ 
+ 				region = iommu_alloc_resv_region(iova, length, prot, type,
+ 								 GFP_KERNEL);
+-				if (region)
++				if (region) {
++					region->phys = phys.start;
+ 					list_add_tail(&region->list, list);
++				}
+ 			}
+ 		}
+ 	}
+diff --git a/include/linux/iommu.h b/include/linux/iommu.h
+index ac43b8b93..5c9bcc4ca 100644
+--- a/include/linux/iommu.h
++++ b/include/linux/iommu.h
+@@ -292,6 +292,8 @@ enum iommu_resv_type {
+ 	IOMMU_RESV_MSI,
+ 	/* Software-managed MSI translation window */
+ 	IOMMU_RESV_SW_MSI,
++	/* Memory regions mapped at a fixed IOVA that is not their address */
++	IOMMU_RESV_TRANSLATED,
+ };
+ 
+ /**
+@@ -309,6 +311,7 @@ struct iommu_resv_region {
+ 	size_t			length;
+ 	int			prot;
+ 	enum iommu_resv_type	type;
++	phys_addr_t		phys;
+ 	void (*free)(struct device *dev, struct iommu_resv_region *region);
+ };
+ 
