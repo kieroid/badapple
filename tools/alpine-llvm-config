@@ -22,7 +22,7 @@ for a; do
 	--has-rtti) echo YES ;;
 	--assertion-mode) echo OFF ;;
 	--targets-built) echo AArch64 AMDGPU ARM AVR BPF Hexagon Lanai LoongArch Mips MSP430 NVPTX PowerPC RISCV Sparc SPIRV SystemZ VE WebAssembly X86 XCore ;;
-	--components) /usr/lib/llvm/${V%%.*}/bin/llvm-config --components ;;
+	--components) llvm-config --components ;; # host LLVM, same component names
 	*) ;;
 	esac
 done
