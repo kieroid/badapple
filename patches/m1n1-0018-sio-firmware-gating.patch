@@ -1,0 +1,193 @@
+diff --git a/src/kboot.c b/src/kboot.c
+index a87e0ee..8cae1c0 100644
+--- a/src/kboot.c
++++ b/src/kboot.c
+@@ -2346,6 +2346,16 @@ static int dt_setup_sio(void)
+         char adt_path[16];
+         snprintf(adt_path, sizeof(adt_path), "/arm-io/%s", sio_names[i]);
+ 
++        /*
++         * iBoot adds segment-ranges only when it loaded the firmware. Without
++         * it there is nothing for the coprocessor to run, so leave it off.
++         */
++        int adt_node = adt_path_offset(adt, adt_path);
++        if (adt_node < 0 || !adt_getprop(adt, adt_node, "segment-ranges", NULL)) {
++            printf("FDT: %s has no firmware loaded, leaving it disabled\n", adt_path);
++            continue;
++        }
++
+         if (dt_reserve_asc_firmware(adt_path, NULL, sio_names[i], true, 0))
+             continue;
+         if (dt_set_sio_fwdata(adt_path, sio_names[i]))
+@@ -2353,6 +2363,16 @@ static int dt_setup_sio(void)
+ 
+         node = fdt_path_offset(dt, sio_names[i]);
+         fdt_setprop_string(dt, node, "status", "okay");
++
++        /* Its mailbox and DART are off too until there is firmware. */
++        static const char *const links[] = {"mboxes", "iommus"};
++        for (size_t j = 0; j < ARRAY_SIZE(links); j++) {
++            node = fdt_path_offset(dt, sio_names[i]);
++            const fdt32_t *ph = fdt_getprop(dt, node, links[j], NULL);
++            int target = ph ? fdt_node_offset_by_phandle(dt, fdt32_to_cpu(*ph)) : -1;
++            if (target >= 0)
++                fdt_setprop_string(dt, target, "status", "okay");
++        }
+     }
+ 
+     return 0;
+diff --git a/src/sio.c b/src/sio.c
+index e4ee7e8..69427a8 100644
+--- a/src/sio.c
++++ b/src/sio.c
+@@ -50,7 +50,7 @@ static void mapping_fixup(struct sio_data *siodata)
+     }
+ }
+ 
+-static void *add_fwdata(struct sio_data *siodata, size_t size, u32 param_id)
++static void *add_fwdata(struct sio_data *siodata, size_t size, u32 param_id, u32 value)
+ {
+     if (siodata->num_fwparams + 1 >= MAX_FWPARAMS)
+         return NULL;
+@@ -66,30 +66,38 @@ static void *add_fwdata(struct sio_data *siodata, size_t size, u32 param_id)
+     param->value = iova >> 12;
+     param++;
+     param->key = param_id + 1;
+-    param->value = size;
++    param->value = value;
+     siodata->num_fwparams += 2;
+ 
+     return p;
+ }
+ 
++/*
++ * The IDs and sizes are what A12 iOS's AppleSmartIO2 sends. The high byte is
++ * the endpoint, 3 for the perf buffer. Some sizes are counts: 0x000c is 0x1b80
++ * for a 0x1b800 byte buffer.
++ */
+ #define PARAM_UNK_000b     0x000b
++#define PARAM_PERF_BUFFER  0x030d
+ #define PARAM_PANIC_BUFFER 0x000f
+ #define PARAM_MAP_RANGE    0x001a
+ #define PARAM_DEVICE_TYPE  0x001c
+ #define PARAM_TUNABLES     0x001e
+ #define PARAM_DMASHIM_DATA 0x0022
+-#define PARAM_UNK_030d     0x030d
++#define PARAM_PS_REGS      0x0024
+ 
+ struct copy_rule {
+     const char *prop;
+     int fw_param;
+     bool keyed;
+     int blobsize;
++    u32 count;
++    /* keys iOS maps through the SIO DART, left zero here */
++    u32 dart_keys;
+     u32 nkeys;
+     const char *keys[9];
+ };
+ 
+-#define SPACER "\xff\xff\xff\xff"
+ 
+ struct copy_rule copy_rules[] = {
+     {
+@@ -97,7 +105,8 @@ struct copy_rule copy_rules[] = {
+         .fw_param = PARAM_TUNABLES,
+     },
+     {
+-        .blobsize = 0x1b80,
++        .blobsize = 0x1b800,
++        .count = 0x1b80,
+         .fw_param = PARAM_UNK_000b,
+     },
+     {
+@@ -105,22 +114,23 @@ struct copy_rule copy_rules[] = {
+         .fw_param = PARAM_PANIC_BUFFER,
+     },
+     {
+-        // performance endpoint? FIFO?
+         .blobsize = 0x4000,
+-        .fw_param = PARAM_UNK_030d,
++        .fw_param = PARAM_PERF_BUFFER,
+     },
+     {
+         .prop = "map-range",
+         .fw_param = PARAM_MAP_RANGE,
+         .blobsize = 16,
+         .keyed = true,
+-        .keys = {SPACER, SPACER, SPACER, "MISC", NULL},
++        .dart_keys = BIT(0) | BIT(1) | BIT(2),
++        .keys = {"MINI", "AOPA", "AOPG", "MISC", NULL},
+     },
+     {
+         .prop = "dmashim",
+         .fw_param = PARAM_DMASHIM_DATA,
+         .blobsize = 32,
+         .keyed = true,
++        .dart_keys = BIT(3) | BIT(4),
+         .keys = {"SSPI", "SUAR", "SAUD", "ADMA", "AAUD", NULL},
+     },
+     {
+@@ -131,6 +141,10 @@ struct copy_rule copy_rules[] = {
+         .keyed = true,
+         .keys = {"dSPI", "dUAR", "dMCA", "dDPA", "dPDM", "dALE", "dAMC", "dAPD", NULL},
+     },
++    {
++        .prop = "dump-ps-regs",
++        .fw_param = PARAM_PS_REGS,
++    },
+ };
+ 
+ int find_key_index(const char *keylist[], u32 needle)
+@@ -165,7 +179,8 @@ struct sio_data *sio_setup_fwdata(const char *adt_path)
+         u32 len;
+ 
+         if (!rule->prop) {
+-            if (!add_fwdata(siodata, rule->blobsize, rule->fw_param))
++            if (!add_fwdata(siodata, rule->blobsize, rule->fw_param,
++                            rule->count ? rule->count : rule->blobsize))
+                 goto err;
+ 
+             continue;
+@@ -178,7 +193,7 @@ struct sio_data *sio_setup_fwdata(const char *adt_path)
+         }
+ 
+         if (!rule->keyed) {
+-            u8 *sio_blob = add_fwdata(siodata, len, rule->fw_param);
++            u8 *sio_blob = add_fwdata(siodata, len, rule->fw_param, len);
+             if (!sio_blob)
+                 goto err;
+             memcpy8(sio_blob, (void *)adt_blob, len);
+@@ -186,7 +201,8 @@ struct sio_data *sio_setup_fwdata(const char *adt_path)
+         }
+ 
+         int nkeys = find_key_index(rule->keys, 0);
+-        u8 *sio_blob = add_fwdata(siodata, nkeys * rule->blobsize, rule->fw_param);
++        u8 *sio_blob =
++            add_fwdata(siodata, nkeys * rule->blobsize, rule->fw_param, nkeys * rule->blobsize);
+         if (!sio_blob)
+             goto err;
+ 
+@@ -207,6 +223,9 @@ struct sio_data *sio_setup_fwdata(const char *adt_path)
+                 goto err;
+             }
+ 
++            if (rule->dart_keys & BIT(key_idx))
++                continue;
++
+             memcpy8(sio_blob + (key_idx * rule->blobsize), (void *)(p + 4), rule->blobsize);
+         }
+     }
+diff --git a/src/sio.h b/src/sio.h
+index 2ad41f5..45db491 100644
+--- a/src/sio.h
++++ b/src/sio.h
+@@ -17,7 +17,7 @@ struct sio_fwparam {
+ };
+ 
+ #define MAX_FWDATA   6
+-#define MAX_FWPARAMS 16
++#define MAX_FWPARAMS 20
+ 
+ struct sio_data {
+     u64 iova_base;
