@@ -7578,7 +7578,7 @@ index b8a79dd23..67b107bd3 100644
        if ((ent.channels == AGX_CHANNELS_R32G32B32_EMULATED ||
             util_format_is_luminance(tex_format) ||
 diff --git a/src/gallium/drivers/asahi/agx_state.c b/src/gallium/drivers/asahi/agx_state.c
-index 10ced40d2..ade3db2e8 100644
+index 10ced40d2..8d87a722e 100644
 --- a/src/gallium/drivers/asahi/agx_state.c
 +++ b/src/gallium/drivers/asahi/agx_state.c
 @@ -29,6 +29,7 @@
@@ -8356,14 +8356,14 @@ index 10ced40d2..ade3db2e8 100644
 +         batch->tilebuffer_layout.tile_size);
 +   } else {
 +      agx_usc_push_packed(&b, SHARED, &batch->tilebuffer_layout.usc);
-+
+ 
+-   agx_usc_pack(&b, REGISTERS, cfg)
+-      cfg.register_count = shader->info.nr_gprs;
 +      agx_usc_pack(&b, SHADER, cfg) {
 +         cfg.code = agx_usc_addr(dev, shader->ptr + shader->info.main_offset);
 +         cfg.unk_2 = 0;
 +      }
- 
--   agx_usc_pack(&b, REGISTERS, cfg)
--      cfg.register_count = shader->info.nr_gprs;
++
 +      agx_usc_pack(&b, REGISTERS, cfg)
 +         cfg.register_count = shader->info.nr_gprs;
 +   }
@@ -8760,7 +8760,7 @@ index 10ced40d2..ade3db2e8 100644
     /* We must legalize feedback loops and transform feedback writes before
      * getting the batch, since once we have the batch we're not allowed to flush
      * the bound render targets.
-@@ -4918,6 +5488,90 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -4918,6 +5488,94 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
     agx_legalize_xfb(ctx);
  
     struct agx_batch *batch = agx_get_batch(ctx);
@@ -8841,8 +8841,12 @@ index 10ced40d2..ade3db2e8 100644
 +      }
 +
 +      if (batch->g11_heap_B && batch->g11_heap_B + cost > AGX_G11_HEAP_BUDGET) {
++         /* This draw already passed the copy check above, keep its copy */
++         bool tib = batch->g11_tib;
++
 +         agx_flush_batch_for_reason(ctx, batch, "G11 tiler heap");
 +         batch = agx_get_batch(ctx);
++         batch->g11_tib = tib;
 +      }
 +
 +      batch->g11_heap_B += cost;
@@ -8851,7 +8855,7 @@ index 10ced40d2..ade3db2e8 100644
     uint64_t ib = 0;
     size_t ib_extent = 0;
  
-@@ -5040,6 +5694,19 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -5040,6 +5698,19 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
        ctx->dirty |= AGX_DIRTY_FS;
     }
  
@@ -8871,7 +8875,7 @@ index 10ced40d2..ade3db2e8 100644
     /* This is subtle. But agx_update_fs will be true at least once per batch. */
     assert(!ctx->fs->bo || agx_batch_uses_bo(batch, ctx->fs->bo));
     assert(agx_batch_uses_bo(batch, ctx->linked.fs->bo));
-@@ -5201,7 +5868,10 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
+@@ -5201,7 +5872,10 @@ agx_draw_vbo(struct pipe_context *pctx, const struct pipe_draw_info *info,
  
     uint8_t *out = agx_encode_state(batch, batch->vdm.current);
  
@@ -8883,7 +8887,7 @@ index 10ced40d2..ade3db2e8 100644
        agx_push(out, VDM_STATE, cfg)
           cfg.restart_index_present = true;
  
-@@ -5313,6 +5983,19 @@ agx_launch(struct agx_batch *batch, struct agx_grid grid,
+@@ -5313,6 +5987,19 @@ agx_launch(struct agx_batch *batch, struct agx_grid grid,
        batch->incoherent_writes = true;
     }
  
@@ -8903,7 +8907,7 @@ index 10ced40d2..ade3db2e8 100644
     agx_update_descriptors(batch, cs);
     agx_upload_uniforms(batch);
  
-@@ -5343,6 +6026,11 @@ agx_launch(struct agx_batch *batch, struct agx_grid grid,
+@@ -5343,6 +6030,11 @@ agx_launch(struct agx_batch *batch, struct agx_grid grid,
           cs ? agx_nr_tex_descriptors(batch, cs) : 0;
        cfg.sampler_state_register_count =
           translate_sampler_state_count(ctx, stage);
