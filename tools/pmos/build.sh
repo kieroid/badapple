@@ -7,8 +7,8 @@
 set -e
 # our Rusticl links clang and the SPIR-V translator; the loader finds it.
 # A terminal, a file manager and a browser for WebGL, not the full app set;
-# polkit-elogind-libs, or polkit asks for admin to suspend.
-INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,polkit-elogind-libs,clang22-libs,spirv-llvm-translator-libs,opencl-icd-loader"
+# PulseAudio, which the overlay configures; busybox-extras for telnetd.
+INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,postmarketos-base-ui-audio-backend-pulseaudio,busybox-extras,clang22-libs,spirv-llvm-translator-libs,opencl-icd-loader"
 cd "$(dirname "$0")/../.."
 P=build/pmos
 C=$P/work/chroot_rootfs_qemu-aarch64
@@ -16,10 +16,15 @@ R=build/alpine/rootfs
 O=$P/overlay
 U=https://dl-cdn.alpinelinux.org/alpine/v3.24
 CHANNEL=v26.06
+PMB_VER=3.13.0
 
 mkdir -p $P
+# pinned rather than the host's, which may not know this channel
+[ -d $P/pmbootstrap ] || git clone -q --depth 1 -b $PMB_VER \
+	https://gitlab.nura.eco/nura/pmbootstrap.git $P/pmbootstrap
+pmbootstrap() { python3 $PWD/$P/pmbootstrap/pmbootstrap.py "$@"; }
 [ -d $P/pmaports ] || {
-	git clone -q --depth 1 -b $CHANNEL https://gitlab.postmarketos.org/postmarketOS/pmaports.git $P/pmaports
+	git clone -q --depth 1 -b $CHANNEL https://gitlab.nura.eco/nura/pmaports.git $P/pmaports
 	# pmbootstrap wants origin/main to exist
 	git -C $P/pmaports fetch -q --depth 1 origin main:refs/remotes/origin/main
 }
@@ -33,12 +38,10 @@ hostname = xsmax
 is_default_channel = False
 jobs = $(nproc)
 kernel = lts
-service_manager = openrc
+service_manager = systemd
 ui = plasma-mobile
 work = $PWD/$P/work
 CFG
-# an older cfg may still name phosh
-sed -i "s/^ui = .*/ui = plasma-mobile/" $P/pmbootstrap.cfg
 [ -d $P/work ] || yes "" | pmbootstrap -c $P/pmbootstrap.cfg init >/dev/null
 pmbootstrap -c $P/pmbootstrap.cfg -y install --no-image --password 147147 $INSTALL_ARGS
 pmbootstrap -c $P/pmbootstrap.cfg shutdown
@@ -52,9 +55,9 @@ cp -a $R/usr/share/vulkan $R/usr/share/drirc.d $O/usr/share/
 cp -a $R/etc/OpenCL/vendors $O/etc/OpenCL/
 mkdir -p $O/usr/bin && cp $R/usr/bin/cl-test $O/usr/bin/
 # pmbootstrap leaves etc/apk/keys empty, and apk then refuses every package
-cp $C/usr/share/apk/keys/*.pub $C/usr/share/apk/keys/aarch64/*.pub $O/etc/apk/keys/
-# the qemu-aarch64 stand-in runs a getty on ttyAMA0, which the phone lacks
-sed "/ttyAMA0/d" $C/etc/inittab > $O/etc/inittab
+# (two copies: some keys are in both directories)
+cp $C/usr/share/apk/keys/*.pub $O/etc/apk/keys/
+cp $C/usr/share/apk/keys/aarch64/*.pub $O/etc/apk/keys/
 # into usr/, since /lib is a link to it
 for c in build/iboot/mtfw.cpio build/iboot/bcmfw.cpio; do (cd $O/usr && cpio -idm --quiet) < $c; done
 # zram is built in, but without these modprobe fails and zram swap never starts

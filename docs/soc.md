@@ -87,9 +87,10 @@ skipped.
 
 ## Suspend
 
-s2idle works from the shell's Suspend, woken by the power button. Plasma needs
-`polkit-elogind-libs` (in `build.sh`) to be allowed to suspend. genpd turns off every domain whose
-devices are suspended, and a driver without PM callbacks counts as suspended.
+s2idle works from the shell's Suspend, woken by the power button. Under
+OpenRC, Plasma needed `polkit-elogind-libs` to be allowed to suspend; pmOS now
+runs Plasma on systemd. genpd turns off every domain whose devices are
+suspended, and a driver without PM callbacks counts as suspended.
 The GPU, display, GPIO, i2c3, SPI and serial drivers have none and came back
 reset (the GPU firmware for good), so their domains are always on. Wifi has to
 stay in D0, see wireless.md.

@@ -1,0 +1,8 @@
+#!/bin/sh
+# ponytail: polls every 5 s; a logind hook would do it at session start.
+while :; do
+	for f in $(find /sys/fs/cgroup/user.slice -name cpu.uclamp.min 2>/dev/null); do
+		[ "$(cat "$f")" = 0.00 ] && echo 40 > "$f"
+	done
+	sleep 5
+done

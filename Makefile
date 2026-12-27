@@ -328,8 +328,8 @@ boot: $(KERNELCACHE)
 # patches/mesa-*.patch was made on. Needs clang, LLVM's SPIR-V translator and
 # libclc; LLVM_DIR points at them.
 MESA_SRC ?= build/mesa
-MESA_REV := 24a0a3bddf5588d7f087e8f40658ba5e17af6094
-LLVM_DIR ?= /usr/lib/llvm/22
+MESA_REV := 34cfe73afd5c981b9531d27b9d7cb5333b7e03f5
+LLVM_DIR ?= $(shell llvm-config --prefix)
 MESA_BIN := $(MESA_SRC)/build/src
 
 $(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa-*.patch)
@@ -344,9 +344,9 @@ $(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa-*.patch)
 	    -Dmesa-clc=enabled -Dprecomp-compiler=enabled -Dllvm=enabled -Dbuildtype=debugoptimized
 	touch $@
 
-# Rusticl for the phone. apk.static builds two Alpine aarch64 trees without
-# root: a sysroot with the -dev packages to build against, and the runtime
-# rootfs. Mesa's build-time compilers come from the host build above.
+# Rusticl for the phone. apk.static builds an Alpine aarch64 sysroot without
+# root to build against; Mesa installs into build/alpine/rootfs. Mesa's
+# build-time compilers come from the host build above.
 ALPINE     := build/alpine
 ALPINE_URL := https://dl-cdn.alpinelinux.org/alpine/v3.24
 APK = $(ALPINE)/sbin/apk.static --arch aarch64 --usermode --allow-untrusted --no-scripts \
@@ -356,7 +356,7 @@ SYSROOT_PKGS := musl-dev gcc g++ libdrm-dev llvm22-dev clang22-dev clang22-libcl
 	elfutils-dev opencl-headers opencl-icd-loader-dev wayland-dev wayland-protocols \
 	libx11-dev libxext-dev libxfixes-dev libxshmfence-dev libxxf86vm-dev libxrandr-dev libxcb-dev xorgproto
 RUST_DIR  := build/rust
-RUST_VER  := 1.98.1
+RUST_VER  := 1.100.1
 RUSTC     := $(RUST_DIR)/rustup/toolchains/$(RUST_VER)-x86_64-unknown-linux-gnu/bin/rustc
 MESA_A12  := $(MESA_SRC)/build-a12
 # Meson wants the build machine's wayland-scanner at the target's version
@@ -410,6 +410,7 @@ $(ALPINE)/rootfs/usr/bin/cl-test: $(MESA_SRC)/build/build.ninja $(ALPINE)/cross.
 	    -Dstatic-libclc=all -Dbuildtype=release -Dprefix=/usr -Dlibdir=lib
 	$(HOST_PATH) ninja -C $(MESA_A12)
 	DESTDIR=$(abspath $(ALPINE)/rootfs) meson install -C $(MESA_A12) --no-rebuild --quiet --strip
+	mkdir -p $(@D)
 	PATH=$(LLVM_DIR)/bin:$$PATH $(A12_CC) -O2 -Wall -o $@ tools/cl-test.c -lOpenCL
 
 clean:

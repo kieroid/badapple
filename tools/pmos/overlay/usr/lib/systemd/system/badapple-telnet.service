@@ -1,0 +1,12 @@
+# Root shell on the USB link for tools/tsh.py, as in the ramdisk. The ramdisk
+# brings usb0 up as 172.16.42.1 before switch_root; retry until it is there.
+[Unit]
+Description=badapple telnet shell on usb0
+
+[Service]
+ExecStart=/usr/bin/busybox-extras telnetd -F -b 172.16.42.1:23 -l /bin/sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+# Energy aware scheduling keeps light tasks on the E cores, a third of a P
+# core, and the UI stutters there. Clamp the user session cgroups to at least
+# 40% so their tasks prefer the P cores (E capacity is 32%) and lift the P
+# clock while they run.
+[Unit]
+Description=badapple uclamp.min for user sessions
+
+[Service]
+ExecStart=/usr/libexec/badapple-uiboost
+
+[Install]
+WantedBy=multi-user.target
