@@ -176,5 +176,8 @@ VM is idle.
 A render queues its 3D job with the TA job, behind a barrier on the TA stamp
 that the firmware resolves itself (glmark2 152 to 289 at 740 MHz). Render
 stamps count up by 0x100: bits 14:8 are the job's slot in the event table,
-which must come in order. The linking barrier type never released the 3D
-job, so the barrier polls.
+which must come in order. The barrier is type 0, which links the jobs in the
+firmware's job graph. FinalizeTA writes the TA stamp under the graph's lock,
+or a barrier can link a job already released and wait forever, and each
+render takes the next of four command sets, since the graph keeps pointers
+to earlier jobs.

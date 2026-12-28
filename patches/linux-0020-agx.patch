@@ -25,7 +25,7 @@ index 2c6bc093a..b01e98450 100644
  obj-$(CONFIG_DRM_ADP) += adp/
 diff --git a/drivers/gpu/drm/agx/Kconfig b/drivers/gpu/drm/agx/Kconfig
 new file mode 100644
-index 000000000..51f73f219
+index 0000000..51f73f2
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/Kconfig
 @@ -0,0 +1,9 @@
@@ -40,7 +40,7 @@ index 000000000..51f73f219
 +	  boots the GPU firmware and runs compute jobs through the Asahi uAPI.
 diff --git a/drivers/gpu/drm/agx/Makefile b/drivers/gpu/drm/agx/Makefile
 new file mode 100644
-index 000000000..5b8b471d7
+index 0000000..5b8b471
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/Makefile
 @@ -0,0 +1,3 @@
@@ -49,10 +49,10 @@ index 000000000..5b8b471d7
 +agx-y := agx_drv.o agx_fw.o agx_vm.o
 diff --git a/drivers/gpu/drm/agx/agx.h b/drivers/gpu/drm/agx/agx.h
 new file mode 100644
-index 000000000..be19a29c8
+index 0000000..e219722
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx.h
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,119 @@
 +/* SPDX-License-Identifier: GPL-2.0-only OR MIT */
 +/*
 + * Apple A12 GPU (AGX G11P). The firmware's structures are described in the
@@ -119,7 +119,14 @@ index 000000000..be19a29c8
 +	/* Render: one job's commands and the buffer manager, see agx_fw_render(). */
 +	struct {
 +		u32 bmd, bms, init, barrier, ta, frag, scratch, tilemap, tpc, heapmeta,
-+		    pre;
++		    pre, js;
++		/*
++		 * The firmware's job graph keeps pointers to earlier jobs, so each
++		 * render takes the next of these command sets; init..js above are
++		 * the current one.
++		 */
++		struct { u32 init, barrier, ta, frag, js; } set[4];
++		u32 n;
 +		/* last stamp values, see agx_fw_render() */
 +		u32 ta_stamp, frag_stamp;
 +	} rn;
@@ -167,7 +174,7 @@ index 000000000..be19a29c8
 +#endif
 diff --git a/drivers/gpu/drm/agx/agx_drv.c b/drivers/gpu/drm/agx/agx_drv.c
 new file mode 100644
-index 000000000..38c8feb64
+index 0000000..38c8feb
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx_drv.c
 @@ -0,0 +1,856 @@
@@ -1029,10 +1036,10 @@ index 000000000..38c8feb64
 +MODULE_LICENSE("Dual MIT/GPL");
 diff --git a/drivers/gpu/drm/agx/agx_fw.c b/drivers/gpu/drm/agx/agx_fw.c
 new file mode 100644
-index 000000000..b6b83d642
+index 0000000..90e738e
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx_fw.c
-@@ -0,0 +1,1145 @@
+@@ -0,0 +1,1224 @@
 +// SPDX-License-Identifier: GPL-2.0-only OR MIT
 +/*
 + * AGX G11P firmware: boot, init block, the compute queue and jobs.
@@ -1359,6 +1366,40 @@ index 000000000..b6b83d642
 +	put_unaligned_le64(1, init + 0x14 * 8);
 +}
 +
++/*
++ * The firmware halts a TA that ran out of heap and sends GrowTVB {vm slot,
++ * buffer slot, counter}; it resumes (with a partial render) on GrowTVBAck.
++ */
++static void agx_events(struct agx_device *agx)
++{
++	u32 st = agx->chan_state[CH_EVENT], ring = agx->chan_ring[CH_EVENT];
++	u32 r = get32(agx, st), w = READ_ONCE(*(u32 *)(agx->buf + st + 0x20));
++
++	for (; r != w && w < 0x100; r = (r + 1) % 0x100) {
++		u32 e = ring + r * 0x38, type = get32(agx, e);
++		u32 dst = agx->chan_state[CH_DEVCTRL], dw, m;
++
++		if (type != 7)		/* GrowTVB; 1 is the job flag */
++			continue;
++		dw = get32(agx, dst + 0x20);
++		m = agx->chan_ring[CH_DEVCTRL] + dw * 0x30;
++		memset(agx->buf + m, 0, 0x30);
++		/*
++		 * GrowTVBAck, op 0xe (FUN_000075fc): +4 0 means no blocks were
++		 * added, so the firmware renders partially; +0x14 the TA pipe and
++		 * +0x18 the token from the event.
++		 */
++		put32(agx, m, 0xe);
++		put32(agx, m + 0x10, get32(agx, e + 0xc));	/* counter */
++		put32(agx, m + 0x14, get32(agx, e + 0x10));	/* pipe */
++		put64(agx, m + 0x18, get_unaligned_le64(agx->buf + e + 0x14));
++		wmb();
++		put32(agx, dst + 0x20, (dw + 1) % 0x100);
++		/* from the RTKit receive path, so do not sleep */
++		apple_rtkit_send_message(agx->rtk, EP_INTS, MSG_DOORBELL | 0x11, NULL, true);
++	}
++}
++
 +/* Event and KTrace: mark everything read, so the rings never fill. */
 +static void agx_drain(struct agx_device *agx)
 +{
@@ -1367,6 +1408,7 @@ index 000000000..b6b83d642
 +	};
 +	int i;
 +
++	agx_events(agx);
 +	for (i = 0; i < ARRAY_SIZE(rings); i++) {
 +		u32 st = agx->chan_state[rings[i].ch];
 +		u32 w = READ_ONCE(*(u32 *)(agx->buf + st + 0x20));
@@ -1595,11 +1637,15 @@ index 000000000..b6b83d642
 +	dma_addr_t pages;
 +
 +	rn_tiling(RN_BUDGET_W, RN_BUDGET_H, 16, 16, &t);
-+	agx->rn.ta = agx_alloc(agx, 0x900, 0x100);	/* cmd, evc +0x600, useq +0x700 */
-+	agx->rn.frag = agx_alloc(agx, 0xd00, 0x100);	/* cmd, evc +0xa00, useq +0xb00 */
++	for (i = 0; i < ARRAY_SIZE(agx->rn.set); i++) {
++		agx->rn.set[i].ta = agx_alloc(agx, 0x900, 0x100);	/* cmd, evc +0x600, useq +0x700 */
++		agx->rn.set[i].frag = agx_alloc(agx, 0xd00, 0x100);	/* cmd, evc +0xa00, useq +0xb00 */
++		agx->rn.set[i].init = agx_alloc(agx, 0x40, 0x40);
++		agx->rn.set[i].barrier = agx_alloc(agx, 0x40, 0x40);
++		agx->rn.set[i].js = agx_alloc(agx, 0x100, 0x100);
++	}
++	/* the two stamps, TA at +0 and 3D at +0x40 */
 +	agx->rn.scratch = agx_alloc(agx, 0x100, 0x100);
-+	agx->rn.init = agx_alloc(agx, 0x40, 0x40);
-+	agx->rn.barrier = agx_alloc(agx, 0x40, 0x40);
 +	agx->rn.tilemap = agx_alloc(agx, t.rgn_pages * SZ_4K, AGX_PAGE);
 +	agx->rn.tpc = agx_alloc(agx, t.tpc_pages * SZ_4K, AGX_PAGE);
 +	agx->rn.heapmeta = agx_alloc(agx, AGX_PAGE, AGX_PAGE);
@@ -1684,7 +1730,7 @@ index 000000000..b6b83d642
 +		  const struct rn_tiling *t, u64 utile)
 +{
 +	u32 cmd = agx->rn.ta, evc = cmd + 0x600, useq = cmd + 0x700;
-+	u32 sc = agx->rn.scratch, bmd = agx->rn.bmd, bms = agx->rn.bms;
++	u32 sc = agx->rn.scratch, js = agx->rn.js, bmd = agx->rn.bmd, bms = agx->rn.bms;
 +	u32 stats = rn_stats(agx, 0x170) + 4, fin = useq + 0x88, i;
 +	const u64 r64[] = {
 +		0x200, 0x1e3ce5081e3ce508, gva(agx->rn.tilemap), gva(agx->rn.tpc), utile,
@@ -1713,13 +1759,25 @@ index 000000000..b6b83d642
 +	put32(agx, cmd + 0x1c, 0);		/* buffer manager slot */
 +	put64(agx, cmd + 0x24, fw_va(bmd));
 +	put64(agx, cmd + 0x2c, fw_va(bms));
-+	put64(agx, evc, fw_va(sc + 8));
++	/*
++	 * FUN_0000d704 unlinks the event control once *evc[0] equals evc+0xc,
++	 * which the firmware bumps by one at job start: so it follows the stamp.
++	 */
++	put64(agx, evc, fw_va(sc));
++	put32(agx, evc + 0xc, agx->rn.ta_stamp - 1);
 +	/* stamp record {target, ?, value, event}, retired by FUN_0000d704 */
 +	put64(agx, cmd + 0x560, fw_va(sc));
 +	put64(agx, cmd + 0x568, fw_va(sc));
 +	put32(agx, cmd + 0x570, agx->rn.ta_stamp);
 +	*(u8 *)(agx->buf + cmd + 0x574) = EV_TA;
 +	put32(agx, cmd + 0x580, EV_TA);
++	/*
++	 * As iOS: the 3D job a partial render runs, by event slot and stamp
++	 * (FUN_0000a538), and nonzero +0x550 lets an overflow ask for GrowTVB.
++	 */
++	put32(agx, cmd + 0x480, EV_3D);
++	put32(agx, cmd + 0x484, agx->rn.frag_stamp);
++	put32(agx, cmd + 0x550, 1);
 +
 +	/* StartTA, 0x84 bytes */
 +	put32(agx, useq, 0x22);
@@ -1734,7 +1792,7 @@ index 000000000..b6b83d642
 +	put64(agx, useq + 0x54, fw_va(cmd + 0x488));
 +	put64(agx, useq + 0x5c, fw_va(cmd + 0x58c));
 +	put32(agx, useq + 0x6c, 4);
-+	put64(agx, useq + 0x78, fw_va(sc + 0x20));	/* kick gate */
++	put64(agx, useq + 0x78, fw_va(js + 0x20));	/* kick gate */
 +	/* wait for the TA interrupt */
 +	put32(agx, useq + 0x84, 0x40001);
 +	/* FinalizeTA, 0x54 bytes */
@@ -1747,12 +1805,11 @@ index 000000000..b6b83d642
 +	put64(agx, fin + 0x2c, fw_va(cmd + 0x488));
 +	put32(agx, fin + 0x38, 4);
 +	/*
-+	 * The event control counter: FUN_0000d704 unlinks the event control
-+	 * from the queue's list once it equals evc+0xc (1 after job start)
-+	 * and only then may the structures be reused.
++	 * The stamp, as iOS: FUN_0001e680 writes it under the DAG lock that a
++	 * 3D barrier reads it under, so the barrier never links a released job.
 +	 */
-+	put64(agx, fin + 0x3c, fw_va(sc + 8));
-+	put32(agx, fin + 0x44, 1);
++	put64(agx, fin + 0x3c, fw_va(sc));
++	put32(agx, fin + 0x44, agx->rn.ta_stamp);
 +	put32(agx, fin + 0x4c, -(0x84 + 4));
 +	/* end */
 +	put32(agx, fin + 0x54, 0x18 | 0x40 << 24);
@@ -1765,7 +1822,7 @@ index 000000000..b6b83d642
 +		    const struct rn_tiling *t, u64 utile)
 +{
 +	u32 cmd = agx->rn.frag, evc = cmd + 0xa00, useq = cmd + 0xb00;
-+	u32 sc = agx->rn.scratch, bms = agx->rn.bms;
++	u32 sc = agx->rn.scratch, js = agx->rn.js, bms = agx->rn.bms;
 +	u32 stats = rn_stats(agx, 0x178) + 8, fin = useq + 0xa8, i;
 +	u32 tib = DIV_ROUND_UP(r->utile_width_px * r->utile_height_px * r->samples *
 +			       r->sample_size_B, 2048);
@@ -1803,12 +1860,31 @@ index 000000000..b6b83d642
 +	for (i = 0; i < ARRAY_SIZE(r32); i++)
 +		put32(agx, cmd + 0x3c8 + 4 * i, r32[i]);
 +
++	/*
++	 * What a partial render runs with (FUN_00005d38): the reload and store
++	 * pipelines, and the depth and stencil buffers it loads and stores.
++	 */
++	put64(agx, cmd + 0x640, r->partial_bg.rsrc_spec);
++	put64(agx, cmd + 0x648, r->partial_bg.usc);
++	put64(agx, cmd + 0x650, r->zls_ctrl);
++	put64(agx, cmd + 0x660, r->depth.base);
++	put64(agx, cmd + 0x680, r->depth.base);
++	put64(agx, cmd + 0x688, r->depth.comp_base);
++	put64(agx, cmd + 0x690, r->stencil.base);
++	put64(agx, cmd + 0x6b0, r->stencil.base);
++	put64(agx, cmd + 0x6b8, r->stencil.comp_base);
++	put32(agx, cmd + 0x72c, r->partial_eot.rsrc_spec);
++	put32(agx, cmd + 0x734, r->partial_eot.usc);
++	put32(agx, cmd + 0x744, r->isp_bgobjvals);
++	put32(agx, cmd + 0x8b0, !!(r->flags & DRM_ASAHI_RENDER_PROCESS_EMPTY_TILES));
++	put32(agx, cmd + 0x8b4, !!(r->flags & DRM_ASAHI_RENDER_PROCESS_EMPTY_TILES));
++
 +	put32(agx, cmd, 1);			/* 3D */
 +	put32(agx, cmd + 0xc, ctx);
 +	put64(agx, cmd + 0x20, fw_va(evc));
 +	put64(agx, cmd + 0x28, fw_va(agx->rn.bmd));
 +	put64(agx, cmd + 0x30, fw_va(bms));	/* scene, read on retire */
-+	put64(agx, evc, fw_va(sc + 0x48));
++	put64(agx, evc, fw_va(js + 0x48));
 +	put64(agx, cmd + 0x8c4, fw_va(sc + 0x40));
 +	put64(agx, cmd + 0x8cc, fw_va(sc + 0x40));
 +	put32(agx, cmd + 0x8d4, agx->rn.frag_stamp);
@@ -1831,16 +1907,21 @@ index 000000000..b6b83d642
 +	put64(agx, useq + 0x6c, fw_va(cmd + 0x770));
 +	put64(agx, useq + 0x74, fw_va(cmd + 0x8f0));
 +	put32(agx, useq + 0x90, EV_3D);
-+	put64(agx, useq + 0x9c, fw_va(sc + 0x60));	/* kick gate */
++	put64(agx, useq + 0x9c, fw_va(js + 0x60));	/* kick gate */
 +	/* wait for the 3D interrupt */
 +	put32(agx, useq + 0xa4, 0x401);
 +	/* Finalize3D, 0x7c bytes */
 +	put32(agx, fin, 0x25);
 +	put32(agx, fin + 0x4, EV_3D);
-+	put64(agx, fin + 0xc, fw_va(sc + 0x48));	/* event control counter */
++	put64(agx, fin + 0xc, fw_va(js + 0x48));	/* event control counter */
 +	put32(agx, fin + 0x14, 1);
 +	put64(agx, fin + 0x1c, fw_va(bms));
-+	put64(agx, fin + 0x24, fw_va(sc + 0x80));
++	/*
++	 * The buffer manager: its +0 counts finished scenes, and on a TA
++	 * overflow the firmware waits until that catches up with the TAs
++	 * finalized (+0x14) before it grows the heap or renders partially.
++	 */
++	put64(agx, fin + 0x24, fw_va(agx->rn.bmd));
 +	put64(agx, fin + 0x2c, 1);
 +	put64(agx, fin + 0x34, fw_va(stats));
 +	put64(agx, fin + 0x3c, fw_va(cmd + 0x8b8));
@@ -1865,7 +1946,7 @@ index 000000000..b6b83d642
 +{
 +	struct dma_fence *fence;
 +	struct rn_tiling t;
-+	u32 sc = agx->rn.scratch, init = agx->rn.init, bar = agx->rn.barrier;
++	u32 sc = agx->rn.scratch, init, bar, js, k = agx->rn.n++ % ARRAY_SIZE(agx->rn.set);
 +	u64 utile = (r->utile_width_px / 16) << 12 | (r->utile_height_px / 16) << 14 |
 +		    ilog2(r->samples);
 +
@@ -1875,14 +1956,18 @@ index 000000000..b6b83d642
 +	if (!fence)
 +		return ERR_PTR(-ENOMEM);
 +
++	init = agx->rn.init = agx->rn.set[k].init;
++	bar = agx->rn.barrier = agx->rn.set[k].barrier;
++	js = agx->rn.js = agx->rn.set[k].js;
++	agx->rn.ta = agx->rn.set[k].ta;
++	agx->rn.frag = agx->rn.set[k].frag;
++
 +	rn_tiling(r->width_px, r->height_px, r->utile_width_px, r->utile_height_px, &t);
 +	agx->rn.ta_stamp += STAMP_STEP;
 +	agx->rn.frag_stamp += STAMP_STEP;
-+	/* everything but the stamps at +0 and +0x40, which only count up */
-+	memset(agx->buf + sc + 8, 0, 0x38);
-+	memset(agx->buf + sc + 0x48, 0, 0xb8);
-+	put64(agx, sc + 0x20, 1);
-+	put64(agx, sc + 0x60, 1);
++	memset(agx->buf + js, 0, 0x100);
++	put64(agx, js + 0x20, 1);
++	put64(agx, js + 0x60, 1);
 +	rn_ta(agx, ctx, r, &t, utile);
 +	rn_frag(agx, ctx, r, &t, utile);
 +
@@ -1910,8 +1995,9 @@ index 000000000..b6b83d642
 +	 * Barrier {4, u64 stamp, target, event slot waited on, this queue's next
 +	 * stamp, uuid, type}: the stamp's bits 14:8 pick the job slot on each
 +	 * side (FUN_0001fb60). Type 0 links the jobs in the firmware's DAG,
-+	 * which never released the 3D job. Other types have the scheduler poll
-+	 * the stamp before starting the job (FUN_0001def8), see RegionC +0x8970.
++	 * which a partial render needs to find the 3D job. Other types have the
++	 * scheduler poll the stamp instead (FUN_0001def8), and an overflowing
++	 * TA then waits forever.
 +	 */
 +	memset(agx->buf + bar, 0, 0x40);
 +	put32(agx, bar, 4);
@@ -1919,7 +2005,7 @@ index 000000000..b6b83d642
 +	put32(agx, bar + 0xc, agx->rn.ta_stamp);
 +	put32(agx, bar + 0x10, EV_TA);
 +	put32(agx, bar + 0x14, agx->rn.frag_stamp);
-+	put32(agx, bar + 0x1c, 1);
++	put32(agx, bar + 0x1c, 0);
 +	agx_push(agx, &agx->fragq, bar);
 +	agx_push(agx, &agx->fragq, agx->rn.frag);
 +
@@ -2180,7 +2266,7 @@ index 000000000..b6b83d642
 +}
 diff --git a/drivers/gpu/drm/agx/agx_vm.c b/drivers/gpu/drm/agx/agx_vm.c
 new file mode 100644
-index 000000000..fc8a8c324
+index 0000000..fc8a8c3
 --- /dev/null
 +++ b/drivers/gpu/drm/agx/agx_vm.c
 @@ -0,0 +1,443 @@

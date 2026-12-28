@@ -99,12 +99,20 @@ pages at 0x50 and 0x80 bytes per macrotile utile, block list entries of eight
 
 Tiling buffers cover 8192x4096 worth of macrotiles. Twice that wedges the
 firmware, so the kernel rejects it and Mesa caps textures at 8192 and render
-targets at 8192x4096. No partial renders yet, so a full heap wedges the
-firmware silently: jobs complete and write zeros.
+targets at 8192x4096.
+
+When the heap fills, the firmware stops the TA and sends GrowTVB (event 7)
+once buffer manager +0 (3D finalizes) catches up with +0x14 (TA finalizes).
+The kernel answers with DeviceControl op 0xe, no blocks added, and the
+firmware runs a partial render: the 3D job, found through TA command +0x480
+(event slot) and +0x484 (stamp), with the reload, store, depth and stencil
+fields at 3D command +0x640 to +0x8b4. It needs TA command +0x550 set, the
+linking barrier, and Finalize3D +0x24 pointing at the buffer manager.
 
 The scene's `+0x14` counts the 128K blocks a TA used: 14 B a point, 32 B a
 tiny triangle, about 0.6 B per 32x32 tile covered, plus 20-27 B per tile each
 draw touches. Mesa estimates per render (4 B per vertex output plus 8, plus
-24 B per tile in the viewport and scissor, `agx_g11_heap_cost`), ends the
-render past 6 MB and splits draws bigger than half that. Honeykrisp does the
-same (`hk_g11_heap_reserve`).
+24 B per tile in the viewport and scissor, `agx_g11_heap_cost`) and splits
+draws bigger than 3 MB. GL no longer ends the render early: the aquarium at
+30000 fish went from 6 to 20 fps. Honeykrisp still ends the render past 6 MB
+(`hk_g11_heap_reserve`).
