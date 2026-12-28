@@ -17,10 +17,11 @@
 set -u
 cd "$(dirname "$0")/.."
 
-IBSS=build/iboot/iBSS.patched.raw
-RDTR=build/iboot/devicetree.img4
-RTSC=build/iboot/trustcache.img4
-KRNL=${1:-build/iboot/kernelcache.img4}
+IBOOT=${IBOOT:-build/iboot}
+IBSS=$IBOOT/iBSS.patched.raw
+RDTR=$IBOOT/devicetree.img4
+RTSC=$IBOOT/trustcache.img4
+KRNL=${1:-$IBOOT/kernelcache.img4}
 
 mode() { irecovery -q 2>/dev/null | sed -n 's/^MODE: //p'; }
 pwnd() { irecovery -q 2>/dev/null | sed -n 's/^PWND: //p'; }
