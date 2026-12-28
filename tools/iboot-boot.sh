@@ -11,7 +11,7 @@
 # parser far enough once tools/iboot-image4-patch.py has stopped iBoot from
 # checking what is inside one.
 #
-# The phone has to be sitting in pwned DFU on the jig before this runs.
+# The phone has to be in pwned DFU (usbliter8) before this runs.
 # Sending anything to it while it is still in DFU corrupts the exploit's
 # request handler, so each step checks the mode it expects first.
 set -u
@@ -66,16 +66,17 @@ for f in "$IBSS" "$RDTR" "$RTSC" "$KRNL"; do
 done
 
 if ! wait_mode DFU 5; then
-	echo "not in DFU, mode is '$(mode)'. Put it back on the jig."
+	echo "not in DFU, mode is '$(mode)'. Put it back in DFU and run usbliter8."
 	exit 1
 fi
 if [ -z "$(pwnd)" ]; then
-	echo "in DFU but not pwned, the jig has not run the exploit."
+	echo "in DFU but not pwned, usbliter8 has not run."
 	exit 1
 fi
 
 echo "pwned DFU, booting $IBSS"
-timeout 90 build/venv/bin/python tools/dfuboot.py "$IBSS" >/dev/null 2>&1
+# about 95 s at full speed, as through germin8's passthrough
+timeout 300 build/venv/bin/python tools/dfuboot.py "$IBSS" >/dev/null 2>&1
 
 wait_mode Recovery 20 || {
 	echo "iBSS did not come up, mode is '$(mode)'"

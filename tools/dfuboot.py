@@ -3,7 +3,7 @@
 # Copyright (c) 2026 kiki <kieran@lavato.net>
 """Upload an image to a pwned DFU device and run it.
 
-The jig exploits the phone's bootrom over USB and leaves it in DFU with a
+usbliter8 exploits the phone's bootrom over USB and leaves it in DFU with a
 patched request handler. That handler keeps the standard DFU download request
 and adds two of its own, so sending an image is DFU_DNLOAD in chunks, a zero
 length DNLOAD to end the transfer, and then request 8 to jump to what was just
@@ -32,6 +32,7 @@ DFU_PRODUCT = 0x1227
 # 1 and 6 are DFU_DNLOAD and DFU_ABORT from the DFU spec. 8 is the exploit
 # handler's own "jump to the uploaded image".
 REQ_DNLOAD = 1
+REQ_CLRSTATUS = 4
 REQ_ABORT = 6
 REQ_BOOT = 8
 OUT_REQUEST = 0x21
@@ -53,8 +54,7 @@ def find_pwned():
 
     raise SystemExit(
         "no pwned DFU device (05ac:1227 with PWND in its serial). Put the "
-        "phone in DFU on the jig, wait for the exploit, then move the cable "
-        "to this machine.")
+        "phone in DFU, run usbliter8, then move the cable to this machine.")
 
 
 def main():
@@ -74,15 +74,15 @@ def main():
                              data[offset:offset + chunk], 5000)
     device.ctrl_transfer(OUT_REQUEST, REQ_DNLOAD, 0, 0, None, 1000)
 
-    # The image takes over before the status stage comes back, so a pipe error
-    # from either of these is the jump happening, not a failure.
+    # Request 8 points DFU's return at the image and CLRSTATUS leaves DFU, as
+    # germin8 does it. The image takes over before the status stages come
+    # back, so errors here are the jump happening, not a failure.
     print("boot")
-    for request in (REQ_BOOT, REQ_ABORT):
+    for request in (REQ_BOOT, REQ_CLRSTATUS, REQ_ABORT):
         try:
             device.ctrl_transfer(OUT_REQUEST, request, 0, 0, None, 1000)
         except usb.core.USBError as error:
-            print(f"  usb went away: {error}")
-            break
+            print(f"  request {request}: {error}")
 
 
 if __name__ == "__main__":
