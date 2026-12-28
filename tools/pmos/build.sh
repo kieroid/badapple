@@ -1,5 +1,5 @@
 #!/bin/bash
-# build.sh: build build/pmos/rootfs.tar for nvme0n1p2: postmarketOS with
+# build.sh: build build/pmos/rootfs.tar for nvme0n1p2: Nura with
 # Plasma Mobile from pmbootstrap, our Mesa from "make rootfs", the phone
 # firmware from the ramdisk cpios, and tools/pmos/overlay. Also disktools.tar,
 # the mkfs tools install.sh runs from the ramdisk. Needs sudo to read the

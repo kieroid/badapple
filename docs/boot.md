@@ -12,7 +12,7 @@ SecureROM, pwned by usbliter8
   -> Linux, 16K pages
 ```
 
-With the jig, a small m1n1 loads the newest `.bin` from the NVMe instead.
+To boot from the NVMe, a small m1n1 loads the newest `.bin` there instead.
 
 ## Image4 patch
 
@@ -71,7 +71,7 @@ CPID:8020 ... BDID:1A ... PWND:[usbliter8]
 the FAT partition, and `kernelcache-chainload.img4`, m1n1 alone with
 `chainload=<PARTUUID>;*`. m1n1 boots the newest `.bin` by FAT time (ties go
 to the later name). Volume down opens a menu. The phone's clock is unset, so
-`touch -d` a new file. The germin8 jig sends this chain with no PC.
+`touch -d` a new file. The optional germin8 board sends this chain with no PC.
 
 ## m1n1 patches
 

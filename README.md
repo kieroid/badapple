@@ -2,7 +2,7 @@
 
 Mainline Linux on Apple A12 (T8020) phones, with [Nura](https://nura.eco)
 (formerly postmarketOS) and Plasma Mobile on the internal NVMe. Boots from
-DFU, through a jig or a PC.
+DFU after the usbliter8 exploit.
 
 Supported phones and what works on each: [devices](docs/devices.md).
 Hardware notes: [docs](docs/README.md).
@@ -19,77 +19,116 @@ Details per phone in [devices](docs/devices.md).
 
 ## You need
 
-| Host tool | For |
+| What | For |
 |---|---|
 | `clang`, `ld.lld` | kernel and m1n1 |
 | Rust with `rust-src` | m1n1 |
-| `dtc`, `cpp` | `make check` |
-| `python3` | `tools/` |
-| `git`, `curl`, `unzip` | `make deps`, `make initramfs` |
-| `ipsw` | the IPSW and img4 |
+| `dtc`, `cpp` | the device tree |
+| `python3`, `git`, `curl`, `unzip`, `cpio` | `tools/`, fetching the trees |
+| [`ipsw`](https://github.com/blacktop/ipsw) | unpacking the IPSW, img4 |
 | `irecovery` | recovery mode |
-| `pmbootstrap`, sudo | building Nura |
-| [germin8](https://forgejo.toe.quest/kiki/germin8) on a Waveshare RP2350-USB-A | pwned DFU, booting without a PC |
+| `idevicerestore` | `make ticket`, for GPU and audio |
+| `meson`, `ninja`, LLVM with libclc and the SPIR-V translator | `make rootfs` (Mesa) |
+| sudo | `tools/pmos/build.sh` (Nura) |
+| [usbliter8](https://ps.tc/pages/blog-usbliter8.html) on an RP2040 or RP2350 board wired to the phone's USB lines | pwned DFU |
+| [germin8](https://forgejo.toe.quest/kiki/germin8), optional | booting Nura with no PC |
+| the IPSW for your phone ([devices](docs/devices.md)), unpacked and as a `.ipsw` | firmware |
 
-And the IPSW for your phone (see [devices](docs/devices.md)).
+`make doctor` checks all of this, and the phone, and says what to run next.
 
-## Build and boot
+## Boot Linux from a PC
 
-```sh
-make deps     # clone the trees, apply patches/
-make images IPSW=/path/to/unpacked/ipsw IPSW_FILE=/path/to.ipsw
-make boot     # build the rest and boot
-```
+The phone runs Linux from RAM. Nothing on it changes.
 
-`BOARD=` picks the phone, see [devices](docs/devices.md). `make images` runs once;
-`IPSW_FILE` is the `.ipsw` itself, for the wifi firmware.
+1. Check the host:
 
-For the GPU and audio, first run `make ticket TICKET_IPSW=/path/to/signed.ipsw`
-with the phone in DFU: iBoot loads coprocessor firmware only with a ticket
-for your phone.
+   ```sh
+   make doctor
+   ```
 
-To boot: put the phone in DFU on the jig, hold BOOTSEL for a second to run
-only the exploit, move the cable to the PC and run `make boot`.
+2. Clone and patch m1n1, the kernel and the Hoolock docs into `build/`:
 
-The phone shows up as `05ac:4142` with telnet on `172.16.42.1`.
-`tools/tsh.py "cmd"` runs one command.
+   ```sh
+   make deps
+   ```
+
+3. Extract what the phone needs from the IPSW. Once per phone model. Add
+   `BOARD=n841` for the XR ([devices](docs/devices.md)):
+
+   ```sh
+   make images IPSW=/path/to/unpacked/ipsw IPSW_FILE=/path/to/file.ipsw
+   ```
+
+4. For the GPU and audio: put the phone in DFU and fetch a ticket from
+   Apple, once per phone. Any `.ipsw` Apple still signs for it works. Then
+   rerun step 3:
+
+   ```sh
+   make ticket TICKET_IPSW=/path/to/signed.ipsw
+   make images IPSW=/path/to/unpacked/ipsw IPSW_FILE=/path/to/file.ipsw
+   ```
+
+5. Put the phone in DFU, run usbliter8, move the cable to the PC, then:
+
+   ```sh
+   make boot
+   ```
+
+6. The phone comes up as `05ac:4142` with telnet on `172.16.42.1`:
+
+   ```sh
+   tools/tsh.py "uname -a"
+   ```
 
 ## Install Nura
 
-1. Build the image and the boot file:
+> [!WARNING]
+> This erases `nvme0n1p2`. On a disk without that partition, such as one
+> that still has iOS, it repartitions the whole NVMe and iOS is gone.
+
+1. Build Mesa and the Nura root filesystem. `PMOS_PASSWORD` is the
+   password for the phone's `user`:
 
    ```sh
-   make rootfs && PMOS_PASSWORD=... tools/pmos/build.sh
+   make rootfs
+   PMOS_PASSWORD=yourpassword tools/pmos/build.sh
+   ```
+
+2. Build `boot.bin`, which m1n1 loads from the NVMe:
+
+   ```sh
    make bootbin BOOTARGS="earlycon console=tty0 ignore_loglevel cma=64M hl_rd=nvme"
    ```
 
-2. Boot the plain ramdisk with `make boot`, then serve the repo:
+3. Boot the phone from the PC (step 5 above).
+
+4. In a second terminal, serve the repo to the phone. Your firewall must
+   let `172.16.42.0/24` reach port 8003:
 
    ```sh
    python3 -m http.server 8003 --bind 172.16.42.2
    ```
 
-3. Install. This erases `nvme0n1p2`:
+5. Install:
 
    ```sh
    tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | NOW=$(date +%s) sh"
    ```
 
-Log in as `user`, with the password given to `build.sh`.
+6. Boot Nura. From the PC, after usbliter8:
 
-Booting Nura:
+   ```sh
+   tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4
+   ```
 
-- No PC: pick Boot on the jig and press RESET.
-- From a PC: run `tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4`
-  after the exploit.
-- Hold volume down at boot for a menu of the `.bin` files. Volume buttons
-  move, the side button boots.
+   With germin8, no PC: pick Boot and press RESET.
 
-`hl_rd=nvme` hands over to Nura; without it the phone stops in the ramdisk
-shell.
+7. Log in as `user`.
 
-To update the kernel, copy a new `build/iboot/boot.bin` to the FAT partition.
-m1n1 boots the newest `.bin` by date, so give a backup an older one.
+Hold volume down at boot for a menu of the `.bin` files on the NVMe: volume
+buttons move, the side button boots. To update the kernel, rerun step 2 and
+copy `build/iboot/boot.bin` to the FAT partition. m1n1 boots the newest
+`.bin` by date, so give a backup copy an older one.
 
 ## License
 

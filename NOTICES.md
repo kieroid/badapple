@@ -9,7 +9,8 @@ Nothing third party is vendored here. `make deps` clones the trees below into
 | Linux | HoolockLinux/linux | GPL-2.0 |
 | Hoolock docs, 16K config, IM4M templates, empty trustcache | HoolockLinux/docs | MIT |
 | Test initramfs | HoolockLinux/HoolockRD | see that repo |
-| Jig firmware | kiki/germin8 on forgejo.toe.quest, a Pico 2 W fork of usbliter8 | see that repo |
+| DFU exploit | [usbliter8](https://ps.tc/pages/blog-usbliter8.html) by Paradigm Shift, run by the user, not cloned | see that project |
+| Optional boot board firmware | kiki/germin8 on forgejo.toe.quest, a fork of usbliter8 | see that repo |
 | Mesa, cloned by `make rootfs` | mesa/mesa on freedesktop.org | MIT |
 
 ## Ours
