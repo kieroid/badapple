@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
- * Apple iPhone XR, N841AP, iPhone11,8. Minimal board file on badapple's
- * t8020.dtsi: console, USB gadget, framebuffer. For modem bring-up; the
- * XR-specific display, touch and UART Bluetooth (see Project-Cascadia's
- * t8020-n841.dts) are left out.
+ * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
+ * console, USB gadget, framebuffer, wifi and the modem. The XR's LCD, touch
+ * and UART Bluetooth are not done yet.
  */
 
 /dts-v1/;
@@ -19,6 +18,8 @@
 		serial0 = &serial0;
 		/* m1n1 copies the ADT's otgphyctrl config through this alias. */
 		ausbphy0 = &ausbphy0;
+		/* m1n1 fills the MAC address and antenna SKU through it. */
+		wifi0 = &wifi0;
 	};
 
 	chosen {
@@ -31,7 +32,8 @@
 		framebuffer0: framebuffer@0 {
 			compatible = "apple,simple-framebuffer", "simple-framebuffer";
 			reg = <0 0 0 0>; /* To be filled by loader */
-			power-domains = <&ps_disp0_be &ps_mipi_dsi &ps_disp0_hilo &ps_disp0_ppp>;
+			/* No disp0_hilo, see &ps_disp0_hilo below. */
+			power-domains = <&ps_disp0_be &ps_mipi_dsi &ps_disp0_ppp>;
 			status = "disabled";
 		};
 	};
@@ -50,6 +52,33 @@
 
 &serial0 {
 	status = "okay";
+};
+
+/*
+ * iBoot leaves disp0_hilo off on the XR and it never reaches its on state
+ * (0xb000b4f), so as always-on it fails the whole pmgr block and nothing
+ * that needs a display domain probes. The LCD scans out without it.
+ */
+&ps_disp0_hilo {
+	/delete-property/ apple,always-on;
+};
+
+/* The display pipe drives the XS Max's OLED, not this LCD. */
+&disp0 {
+	status = "disabled";
+};
+
+/*
+ * The BCM4357, /arm-io/apcie/pci-bridge2/wlan. The board type is
+ * /arm-io/uart2/wlan module-instance.
+ */
+&port02 {
+	wifi0: wifi@0,0 {
+		compatible = "pci14e4,440a";
+		reg = <0x10000 0x0 0x0 0x0 0x0>;
+		brcm,board-type = "apple,yodak";
+		local-mac-address = [00 00 00 00 00 00];
+	};
 };
 
 /* The baseband, for modem bring-up. */

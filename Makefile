@@ -180,9 +180,9 @@ $(IBOOT)/aopfw.cpio: | $(IBOOT)
 $(IBOOT)/bcmfw.cpio: tools/bcmfw.py | $(IBOOT)
 	$(call need,$(IPSW_FILE),IPSW_FILE=<.ipsw file>)
 	rm -rf $(IBOOT)/ios-root $(IBOOT)/bcmfw-root
-	ipsw extract --files --pattern '.*(C-4377__s-B2/|bluetooth/BCM4377B2).*' \
+	ipsw extract --files --pattern '.*(C-4377__s-B2/|bluetooth/BCM4377B2|C-4357__s-B1/).*' \
 	    -o $(IBOOT)/ios-root $(IPSW_FILE)
-	python3 tools/bcmfw.py $(IBOOT)/ios-root/*/root $(IBOOT)/bcmfw-root
+	python3 tools/bcmfw.py $(IBOOT)/ios-root/*/root $(IBOOT)/bcmfw-root $(BOARD)
 	cd $(IBOOT)/bcmfw-root && find . | cpio -o -H newc > ../bcmfw.cpio
 
 # Optional. Coprocessor firmware, like the GPU's, is loaded by iBoot, and iBoot

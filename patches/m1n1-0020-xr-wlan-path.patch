@@ -1,0 +1,13 @@
+--- a/src/kboot.c
++++ b/src/kboot.c
+@@ -1021,6 +1021,10 @@
+ {
+     int anode = adt_path_offset(adt, "/arm-io/wlan");
+ 
++    /* The iPhone XR's wlan node sits under its UART. */
++    if (anode < 0)
++        anode = adt_path_offset(adt, "/arm-io/uart2/wlan");
++
+     if (anode < 0) {
+         /*
+          * t8012-based system does not have wifi, and on some other

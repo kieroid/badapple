@@ -26,7 +26,8 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Touch | :white_check_mark: | :heavy_minus_sign: |
 | SMP, cpufreq, cpuidle, thermal | :white_check_mark: | untested |
 | Battery, buttons, poweroff, s2idle | :white_check_mark: | untested |
-| Wifi, Bluetooth | :white_check_mark: | :heavy_minus_sign: |
+| Wifi | :white_check_mark: | :white_check_mark: |
+| Bluetooth | :white_check_mark: | :heavy_minus_sign: |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | untested |
 | Audio: speakers, earpiece, mic | :white_check_mark: | :heavy_minus_sign: |
 | Barometer, compass, light, proximity, IMU | :white_check_mark: | :heavy_minus_sign: |
@@ -36,7 +37,8 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 ## Board differences
 
 The XR's display, touch and Bluetooth (over UART) are wired differently from
-the XS Max. Project Cascadia's `t8020-n841.dts` has them. Its barometer sits
+the XS Max. Its LCD runs on the framebuffer iBoot sets up. Its wifi is a
+BCM4357 on the yodak island, `make bcmfw.cpio BOARD=n841` picks its firmware. Project Cascadia's `t8020-n841.dts` has them. Its barometer sits
 on the AOP SPI bus instead of I2C, and its modem wants 0x80000054 as the
 StartAck hardware config, the XS Max 0x80000051.
 
