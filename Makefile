@@ -93,7 +93,7 @@ deps:
 	test -d $(KDIR) || git clone --depth 1 https://github.com/HoolockLinux/linux.git $(KDIR)
 	test -d build/hoolock-docs || git clone --depth 1 https://github.com/HoolockLinux/docs.git build/hoolock-docs
 	test -d build/venv || python3 -m venv --system-site-packages build/venv
-	build/venv/bin/pip install -q construct
+	build/venv/bin/pip install -q construct pyusb
 	$(MAKE) patch
 
 # Neither tree boots this phone unpatched, so a checkout that skips this builds
@@ -103,10 +103,11 @@ deps:
 # Re-running is safe: a patch that is already applied reverses cleanly, so it
 # is reported and skipped. A patch that does neither is a real conflict and
 # stops the build rather than being swallowed.
+PATCHES ?= $(CURDIR)/patches/m1n1-*.patch $(CURDIR)/patches/linux-*.patch \
+	   $(CURDIR)/patches/mesa-*.patch
 patch:
 	@set -e; \
-	for p in $(CURDIR)/patches/m1n1-*.patch $(CURDIR)/patches/linux-*.patch \
-	         $(CURDIR)/patches/mesa-*.patch; do \
+	for p in $(PATCHES); do \
 	    case $$p in \
 	    *linux-*) d=$(KDIR);; \
 	    *mesa-*) d=$(MESA_SRC); test -d $$d || continue;; \
@@ -261,7 +262,7 @@ $(IBOOT)/gfx.img4: $(TICKET) | $(IBOOT)
 	ipsw img4 create --im4p $(GFX_IM4P) --im4m $(TICKET) --output $@
 
 $(IBOOT)/empty_trustcache.bin: | $(IBOOT)
-	printf '\x01\x00\x00\x00\x6e\x17\x68\x17\x88\x2d\x44\x40\x83\xb6\xf3\x22\x06\xbc\x4f\x17\x00\x00\x00\x00' > $@
+	printf '\001\000\000\000\156\027\150\027\210\055\104\100\203\266\363\042\006\274\117\027\000\000\000\000' > $@
 
 $(IBOOT)/devicetree.img4: $(IBOOT)/DeviceTree.bin
 	ipsw img4 create --input $< --type rdtr --im4m $(IM4M) --output $@
@@ -336,13 +337,12 @@ $(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa-*.patch)
 	test -d $(MESA_SRC) || { git init -q $(MESA_SRC) && \
 	    git -C $(MESA_SRC) fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git $(MESA_REV) && \
 	    git -C $(MESA_SRC) checkout -q FETCH_HEAD; }
-	$(MAKE) patch
-	test -d $(MESA_SRC)/build || PATH=$(LLVM_DIR)/bin:$$PATH \
+	$(MAKE) patch PATCHES='$(wildcard $(CURDIR)/patches/mesa-*.patch)'
+	test -f $(MESA_SRC)/build/build.ninja || PATH=$(LLVM_DIR)/bin:$$PATH \
 	    PKG_CONFIG_PATH=$(LLVM_DIR)/lib64/pkgconfig meson setup $(MESA_SRC)/build $(MESA_SRC) \
 	    -Dgallium-drivers= -Dvulkan-drivers= -Dplatforms= -Dglx=disabled -Degl=disabled \
 	    -Dgbm=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dtools=asahi \
 	    -Dmesa-clc=enabled -Dprecomp-compiler=enabled -Dllvm=enabled -Dbuildtype=debugoptimized
-	touch $@
 
 # Rusticl for the phone. apk.static builds an Alpine aarch64 sysroot without
 # root to build against; Mesa installs into build/alpine/rootfs. Mesa's
@@ -370,8 +370,8 @@ rootfs: $(ALPINE)/rootfs/usr/bin/cl-test
 
 $(ALPINE)/sbin/apk.static:
 	mkdir -p $(ALPINE)
-	curl -s $(ALPINE_URL)/main/x86_64/ | grep -o 'apk-tools-static-[^"]*\.apk' | head -1 | \
-	    xargs -I{} curl -s -o $(ALPINE)/apk-tools-static.apk $(ALPINE_URL)/main/x86_64/{}
+	curl -fsS $(ALPINE_URL)/main/x86_64/ | grep -o 'apk-tools-static-[^"]*\.apk' | head -1 | \
+	    xargs -I{} curl -fsS -o $(ALPINE)/apk-tools-static.apk $(ALPINE_URL)/main/x86_64/{}
 	tar xzf $(ALPINE)/apk-tools-static.apk -C $(ALPINE) sbin/apk.static
 
 $(ALPINE)/root: | $(ALPINE)/sbin/apk.static

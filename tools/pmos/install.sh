@@ -2,10 +2,13 @@
 # Runs on the phone from the plain ramdisk ("make boot"), with the repo
 # served on the host:
 #   python3 -m http.server 8003 --bind 172.16.42.2
-#   tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | sh"
+#   tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | NOW=$(date +%s) sh"
 # Puts a fresh ext4 with rootfs.tar on nvme0n1p2, and boot.bin on p1. Partitions the disk first
 # if p2 is missing: GPT, p1 512MB FAT32 for boot.bin, p2 the rest.
 set -e
+set -o pipefail
+# The ramdisk clock starts in 1979, and m1n1 boots the newest .bin by date.
+date -s "@${NOW:?run with NOW=\$(date +%s) from the host}" >/dev/null
 H=http://172.16.42.2:8003/build/pmos
 D=/tmp/dt
 mkdir -p $D && wget -q -O - $H/disktools.tar | tar x -C $D
@@ -24,7 +27,8 @@ mkdir -p /mnt/r && mount /dev/nvme0n1p2 /mnt/r
 wget -q -O - $H/rootfs.tar | tar x -C /mnt/r
 umount /mnt/r
 mkdir -p /mnt/b && mount /dev/nvme0n1p1 /mnt/b
-wget -q -O /mnt/b/boot.bin ${H%/pmos}/iboot/boot.bin
+wget -q -O /mnt/b/boot.tmp ${H%/pmos}/iboot/boot.bin
+mv /mnt/b/boot.tmp /mnt/b/boot.bin
 umount /mnt/b
 sync
 echo DONE

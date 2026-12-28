@@ -28,7 +28,7 @@ Plasma Mobile on the NVMe, with our kernel and Mesa. Needs `pmbootstrap` and
 sudo.
 
 ```sh
-make rootfs && tools/pmos/build.sh
+make rootfs && PMOS_PASSWORD=... tools/pmos/build.sh
 make bootbin BOOTARGS="earlycon console=tty0 ignore_loglevel cma=64M hl_rd=nvme"
 ```
 
@@ -39,7 +39,7 @@ Boot the plain ramdisk with `make boot`, serve the repo with
 `python3 -m http.server 8003 --bind 172.16.42.2`, then:
 
 ```sh
-tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | sh"
+tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | NOW=$(date +%s) sh"
 ```
 
 This erases `nvme0n1p2` and puts `boot.bin` on the FAT partition. To update
@@ -50,7 +50,7 @@ on the jig and press RESET to boot pmOS with no PC, or from a PC run
 exploit. Hold volume down at boot for a menu of the `.bin` files: volume
 buttons move, the side button boots.
 
-The user is `user`, password `147147`.
+The user is `user`, with the password given to `build.sh`.
 
 ## Status
 

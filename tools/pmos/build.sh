@@ -5,6 +5,7 @@
 # the mkfs tools install.sh runs from the ramdisk. Needs sudo to read the
 # root-owned chroot.
 set -e
+: "${PMOS_PASSWORD:?set PMOS_PASSWORD, the password for the phone user}"
 # our Rusticl links clang and the SPIR-V translator; the loader finds it.
 # A terminal, a file manager and a browser for WebGL, not the full app set;
 # PulseAudio, which the overlay configures; busybox-extras for telnetd.
@@ -43,7 +44,7 @@ ui = plasma-mobile
 work = $PWD/$P/work
 CFG
 [ -d $P/work ] || yes "" | pmbootstrap -c $P/pmbootstrap.cfg init >/dev/null
-pmbootstrap -c $P/pmbootstrap.cfg -y install --no-image --password 147147 $INSTALL_ARGS
+pmbootstrap -c $P/pmbootstrap.cfg -y install --no-image --password "$PMOS_PASSWORD" $INSTALL_ARGS
 pmbootstrap -c $P/pmbootstrap.cfg shutdown
 
 rm -rf $O
@@ -75,7 +76,7 @@ tar --numeric-owner --owner=0 --group=0 --format=gnu -C $O -rf $P/rootfs.tar .
 tar --numeric-owner --owner=10000 --group=10000 --format=gnu -C tools/pmos/home -rf $P/rootfs.tar home/user/.config
 
 rm -rf $P/disktools
-build/alpine/sbin/apk.static --arch aarch64 --usermode --allow-untrusted --no-scripts \
+build/alpine/sbin/apk.static --arch aarch64 --usermode --keys-dir $PWD/$C/usr/share/apk/keys/aarch64 --no-scripts \
     -X $U/main -X $U/community --root $PWD/$P/disktools --initdb --update-cache \
     add busybox sfdisk e2fsprogs dosfstools >/dev/null
 tar -C $P/disktools -cf $P/disktools.tar .
