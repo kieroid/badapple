@@ -7,6 +7,7 @@ and install: the [README](../README.md).
 | Note | Covers |
 |---|---|
 | [devices.md](devices.md) | supported phones, features per phone, board differences |
+| [dependencies.md](dependencies.md) | host tools, what each is for |
 | [boot.md](boot.md) | boot chain, image4 patch, pwned DFU, NVMe boot, m1n1 patches |
 | [soc.md](soc.md) | ADT, addresses, CPUs, AIC, SMP, die temperature, suspend |
 | [usb.md](usb.md) | console, USB gadget, DART, PHY |
