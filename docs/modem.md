@@ -1,9 +1,9 @@
 # Modem
 
 The baseband is an Intel XMM7560 (Apple calls it ICE18) on PCIe port 3,
-8086:7560, Gen2 x1. Tested on one board so far ([devices.md](devices.md));
-the wiring is shared. The modem boots to its run stage from Linux, then its
-firmware crashes about 90 ms later.
+8086:7560, Gen2 x1. The wiring is shared across A12 phones. The modem boots
+from Linux and runs, but only in restore mode for now, and it stops about 5
+minutes later. No calls or data yet.
 
 ## Sideband
 
@@ -40,9 +40,10 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
 7. EBL: `{0, 2, 2}` answers `00 aa`, u32 length answers `cc cc`, `ebl.bin`
    answers `5e a5`.
 8. Packets `{u32 type, u32 len, payload}` from here. Start (1) from the
-   modem, StartAck (2) `{2, 0x10, hwcfg, 0, 0, 0}` with
+   modem, StartAck (2) `{2, 0x10, hwcfg, cookie, 0, 0}` with
    hwcfg = product | hardware config << 30, per board
-   ([devices.md](devices.md)).
+   ([devices.md](devices.md)). cookie is 0x52535452 ("RSTR") while the
+   modem has no NVM of its own, as iOS does during a restore.
 9. Readfile (3) `{offset, length, name_len, name}`. ELFs go out raw. NVM files
    and `bbcfg.bin` go out as `{u32 1, u32 size}` + data. Without the header
    Done says 0x119. Missing files (calib.nvm, prov.der, bbpac.der, also
@@ -50,9 +51,20 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
 10. Done (4) with 0x100, DoneAck (5) `{5, 0}`. Stage goes to 0x600DF00D and
     iosm creates `wwan0`, AT and MBIM ports.
 
-The files come from the phone's own iOS install
-(`/private/preboot/<hash>/usr/local/standalone/firmware/Baseband/ICE18` and
-the bbfs NVM). They are personalized and never go in this repo.
+The images come from the `ICE18` baseband bundle in an iOS restore image.
+They are personalized and never go in this repo:
+
+- `psi_ram.bin`: Apple signs it per device. Ask TSS
+  (`gs.apple.com/TSS/controller?action=2`, the baseband tags of libtatsu)
+  with BbChipID 0x5e, BbGoldCertId, BbSNUM and BbNonce, then stitch the
+  returned blob over the end of the PSI like idevicerestore does. The cert id
+  is bytes 0x16..0x19 of the boot ROM's hello, big endian. BbSNUM is the 12
+  raw bytes at +0x0a. The nonce comes from the personalization reply (step 4)
+  at +0x14, 20 bytes, but only when the unsigned `restorepsi.bin` runs as the
+  PSI. It does not change between boots.
+- `bbticket.der`: the BasebandFirmware ticket from the same TSS answer.
+- `mrc.dat`: the modem's own DRAM training, 1024 bytes. Without it the first
+  boot trains and the loader saves the result.
 
 ```sh
 make kernel
@@ -62,21 +74,28 @@ make -C build/linux LLVM=1 ARCH=arm64 -j$(nproc) modules   # iosm.ko
 Serve `iosm.ko`, `tools/xr-modem/*.sh`, a `bb.list` and the files it names
 under `bb/` on port 8003, then run `go.sh` on the phone.
 
-## Runtime crash
+## Runtime
 
-About 90 ms after the run stage the modem writes 0x8BADF00D, then
-0xBADC0DED; the link drops 1.3 s later. iosm's `auto_open=1` opens every pipe
-at RUN like Apple's kext, trace included. The trace ends in the CDMA stack:
-hundreds of `ps_cdma/cp/rlp/rlpe/list.c, line 197`, then `sprintf_s: Runtime
-violation` and `ps_cdma/cp/ps/psw/pswconv.c, line 1152`, after
-`[SEC] Device is virgin` and `CsiSecGetIMEI failed`.
+Without the RSTR cookie the modem crashes about 90 ms after the run stage
+(0x8BADF00D, `[SEC] Device is virgin`). With it the modem stays up and the
+trace pipe streams the LTE and 3G stacks, then the link drops about 300 s
+after the run stage. Probably iOS answers something during a restore that
+Linux does not yet (the NVM sync of BBUpdater's file server).
 
-Not the cause: open or closed pipes, iosm's sleep and feature set messages
-(skipped in a test build), the StartAck hardware config.
+The firmware lists its channels as
+`ARI= USB2 PCIE0; AT= USIF1 USB0 PCIE2 RUE[0-1]`. There is no MBIM channel.
 
-The CDMA switches are NV items (`cdma_support`, `cdma_config` and others),
-but the `static.nvm` payload is compressed or encrypted, so it cannot be
-edited without working out that format. The firmware's main CPU is x86.
+- `wwan0xmmrpc0` carries ARI, Apple's binary RPC. Frames start with
+  `de c0 7e ab`, then two little endian words: group id in bits 3..8 and
+  payload length in bits 17..31 of the first, message id in bits 6..15 of the
+  second. Each TLV has a u32 header, id << 1 | length << 18.
+- `wwan0at0` takes writes and never answers. `wwan0at1` fails to open.
+- AT over ARI: `CsiIceAtExtReq` (group 0x3e, message 0x115), TLV 1 of 0xc0c
+  bytes: the command in 0xc00 bytes, then u32 length, timeout in ms and 0.
+  In restore mode every command answers `AT interface is disabled`, because
+  the firmware's AT terminal (`/sioterm/rue/0`) is not running.
+
+`tools/xr-modem/atari.py` sends AT commands this way.
 
 ## Resetting the modem
 

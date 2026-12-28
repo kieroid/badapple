@@ -311,3 +311,24 @@
 		label = "Battery Current";
 	};
 };
+
+/* The baseband, wired as on the XR (t8020-n841.dts). */
+&port03 {
+	status = "okay";
+};
+
+&pinctrl_ap {
+	bb-rst-hog {
+		gpio-hog;
+		gpios = <207 0>;
+		output-high;
+		line-name = "bb_rst";
+	};
+
+	bb-sdn-hog {
+		gpio-hog;
+		gpios = <7 0>;
+		output-high;
+		line-name = "bb_sw_sdn";
+	};
+};

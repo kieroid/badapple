@@ -2,7 +2,7 @@
 # Flashless boot of the XMM7560 over the iosm debugfs boot pipe, after
 # libBBUpdaterDynamic (BBUICE18Programmer::program). Files in $D.
 P=/sys/kernel/debug/${MOD:-iosm}_boot/pipe; S=/sys/kernel/debug/${MOD:-iosm}_boot/stage
-D=/root/bb
+D=${D:-/root/bb}
 T=/tmp/bbl; mkdir -p $T
 
 b() { printf "$(printf '\\%03o' "$@")"; }
@@ -44,6 +44,7 @@ rd; echo "MRC rsp $(hex | cut -c1-48) id $(u16 4) result $(u32 8)"
 cmd 238 0 > $T/c; send $T/c
 rd; echo "pers $(stat -c %s $T/r) bytes, max root packet $(u32 4)"
 cp $T/r /root/pers.bin
+[ -f $D/bbticket.der ] || { echo "no bbticket.der, stopping"; exit 0; }
 
 # root manifest: u16 length + bbticket.der
 n=$(stat -c %s $D/bbticket.der)
@@ -70,7 +71,8 @@ done
 # image download
 rd; echo "start $(hex)"
 [ $(u32 0) = 1 ] || { echo "no Start packet"; exit 1; }
-{ le32 2; le32 16; le32 $(( ${HWCFG:-0x80000054} )); le32 0; le32 0; le32 0; } > $T/c; send $T/c
+# RSVD=0x52535452 ("RSTR") is the restore cookie iOS sends when the modem has no NVM yet
+{ le32 2; le32 16; le32 $(( ${HWCFG:-0x80000054} )); le32 $(( ${RSVD:-0} )); le32 0; le32 0; } > $T/c; send $T/c
 fi
 while :; do
 	rd; t=$(u32 0)
