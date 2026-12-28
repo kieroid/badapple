@@ -9,7 +9,7 @@ set -e
 # our Rusticl links clang and the SPIR-V translator; the loader finds it.
 # A terminal, a file manager and a browser for WebGL, not the full app set;
 # PulseAudio, which the overlay configures; busybox-extras for telnetd.
-INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,spectacle,postmarketos-base-ui-audio-backend-pulseaudio,busybox-extras,clang22-libs,spirv-llvm-translator-libs,opencl-icd-loader"
+INSTALL_ARGS="--no-recommends --add qmlkonsole,dolphin,firefox-esr,mobile-config-firefox,spectacle,postmarketos-base-ui-audio-backend-pulseaudio,busybox-extras,clang22-libs,spirv-llvm-translator-libs,opencl-icd-loader"
 cd "$(dirname "$0")/../.."
 P=build/pmos
 C=$P/work/chroot_rootfs_qemu-aarch64
