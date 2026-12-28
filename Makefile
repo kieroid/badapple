@@ -62,6 +62,7 @@ IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.$(BOARD)*.im4p))
 ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.$(BOARD)ap*.im4p))
 MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/D331p_Multitouch.im4p))
 GFX_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/agx/armfw_g11p.im4p))
+SIO_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/SmartIOFirmware*.im4p $(IPSW)/Firmware/*/SmartIOFirmware*.im4p))
 AOP_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/AOP/aopfw-iphone11aop.im4p))
 # The .ipsw file itself, for the wifi and Bluetooth firmware, which sits in the
 # root filesystem image. iOS 16.6.1's is not encrypted.
@@ -194,8 +195,9 @@ $(INITRAMFS):
 # Apple never signed; the trustcache is 24 bytes of header with no entries,
 # which is all iBoot wants here.
 images: $(IBOOT)/iBSS.patched.raw $(IBOOT)/devicetree.img4 $(IBOOT)/trustcache.img4 \
-	$(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio \
-	$(if $(wildcard $(TICKET)),$(IBOOT)/gfx.img4)
+	$(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio \
+	$(if $(MTFW_IM4P),$(IBOOT)/mtfw.cpio) \
+	$(if $(wildcard $(TICKET)),$(IBOOT)/gfx.img4 $(IBOOT)/sio.img4)
 
 $(IBOOT):
 	mkdir -p $@
@@ -260,6 +262,11 @@ ticket: | $(IBOOT)
 $(IBOOT)/gfx.img4: $(TICKET) | $(IBOOT)
 	$(call need,$(GFX_IM4P),IPSW=<unpacked ipsw dir>)
 	ipsw img4 create --im4p $(GFX_IM4P) --im4m $(TICKET) --output $@
+
+# The SIO DMA coprocessor's firmware, which audio needs. Same as the GPU's.
+$(IBOOT)/sio.img4: $(TICKET) | $(IBOOT)
+	$(call need,$(SIO_IM4P),IPSW=<unpacked ipsw dir>)
+	ipsw img4 create --im4p $(SIO_IM4P) --im4m $(TICKET) --output $@
 
 $(IBOOT)/empty_trustcache.bin: | $(IBOOT)
 	printf '\001\000\000\000\156\027\150\027\210\055\104\100\203\266\363\042\006\274\117\027\000\000\000\000' > $@
