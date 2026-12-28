@@ -107,7 +107,8 @@ This runs Linux from RAM and leaves the phone as it was.
    tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4
    ```
 
-   With germin8 you can skip the PC: pick Boot and press RESET.
+   With [germin8](https://forgejo.toe.quest/kiki/germin8) you can skip the PC:
+   pick Boot and press RESET.
 
 7. Log in as `user`.
 
