@@ -11,12 +11,6 @@ Written with help from an LLM, including the reverse engineering of Apple
 firmware, so this is not clean-room work. Human reviewed and tested on real
 hardware.
 
-## What works
-
-Display, touch, USB, NVMe, SMP, cpufreq, wifi, Bluetooth, GPU (GLES 3.0,
-Vulkan, OpenCL), audio and sensors. Not yet: haptics, camera, cellular.
-Details per phone in [devices](docs/devices.md).
-
 ## You need
 
 A Linux PC with the tools in [dependencies](docs/dependencies.md), the IPSW
