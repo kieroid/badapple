@@ -1,7 +1,7 @@
 # Dependencies
 
-What the host needs. `make doctor` checks all of it, and the phone, and says
-what to run next.
+What the PC needs. `make doctor` checks these, and the phone too, and tells
+you what to run next.
 
 | What | For |
 |---|---|

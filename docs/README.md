@@ -1,8 +1,8 @@
 # Notes
 
-Registers, gotchas, and things that turned out wrong, for the Apple A12
-(T8020). What works on which phone: [devices.md](devices.md). How to build
-and install: the [README](../README.md).
+Registers, gotchas and things that turned out wrong on the Apple A12
+(T8020). [devices.md](devices.md) says what works on which phone, and the
+[README](../README.md) covers building and installing.
 
 | Note | Covers |
 |---|---|
@@ -28,18 +28,20 @@ and install: the [README](../README.md).
 
 ## Known gaps
 
-1. Power: pstate 1 and boost unused, coarse thermal control. Screen off the
-   phone draws about 1.1 W awake and 0.93 W in s2idle: nothing scales DRAM
-   and the fabric. See [cpufreq.md](cpufreq.md#power).
+1. Power. Pstate 1 and boost aren't used and thermal control is coarse.
+   With the screen off the phone still draws about 1.1 W awake and 0.93 W in
+   s2idle, because nothing scales DRAM or the fabric. See
+   [cpufreq.md](cpufreq.md#power).
 2. Chicken bits are set once by m1n1, not per core.
 3. The first USB attach fails; the gadget retries.
 4. Touch has no force sensor.
-5. GPU render targets live in memory (tilebuffer stores unknown): blending
-   and framebuffer reads start new passes, and a draw gets 14 textures, not
-   16. Vulkan has constant descriptor indices only and no MSAA.
-6. Stereo is left on the earpiece, right on the bottom speaker. The mic gain
-   is +30 dB in PulseAudio, as iOS does it in software. See
-   [audio.md](audio.md).
-7. The AOP firmware boots, but its sensor protocol is unknown, so Linux
-   drives the sensor buses itself, polled. See [aop.md](aop.md).
+5. GPU render targets live in memory, since we don't know how the tilebuffer
+   stores yet. Blending and framebuffer reads start new passes, and a draw
+   only gets 14 textures instead of 16. Vulkan has no MSAA and only constant
+   descriptor indices.
+6. Stereo puts left on the earpiece and right on the bottom speaker. The
+   mic gets +30 dB in PulseAudio, since iOS also does the gain in software.
+   See [audio.md](audio.md).
+7. The AOP firmware boots, but we don't know its sensor protocol, so Linux
+   polls the sensor buses itself. See [aop.md](aop.md).
 8. Haptics, camera, cellular and HDR do not work.

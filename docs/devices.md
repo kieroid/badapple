@@ -1,22 +1,22 @@
 # Devices
 
-All A12 (T8020) phones share the SoC code. A board needs its own device tree
-in `dts/` and is picked with `BOARD=`.
+The SoC code is shared by every A12 (T8020) phone. Each board just needs its
+own device tree in `dts/`, and you pick it with `BOARD=`.
 
 | Phone | Identifier | Board | `BOARD=` | Device tree |
 |---|---|---|---|---|
 | iPhone XS Max | iPhone11,6 | D331pAP | `d331p` (default) | `t8020-d331p.dts`, full |
 | iPhone XR | iPhone11,8 | N841AP | `n841` | `t8020-n841.dts`, minimal |
 
-Use the IPSW for your identifier. Other A12 phones (XS, iPad mini 5, iPad
-Air 3) have no device tree yet.
+Grab the IPSW that matches your identifier. The other A12 devices (XS,
+iPad mini 5, iPad Air 3) don't have a device tree yet.
 
 ## Features
 
 - :white_check_mark: works
 - :x: does not work yet
 - :heavy_minus_sign: not in that board's device tree yet
-- untested: should work from the shared device tree, not tried
+- untested: the shared device tree should cover it, nobody has tried
 
 | Feature | XS Max | XR |
 |---|---|---|
@@ -35,9 +35,11 @@ Air 3) have no device tree yet.
 
 ## Board differences
 
-- XR: display, touch and UART Bluetooth differ from the XS Max. Project
-  Cascadia's `t8020-n841.dts` has them.
-- XR: the barometer is on the AOP SPI bus, not I2C.
-- XR: the modem's StartAck hardware config is 0x80000054.
-- XS Max files: touch firmware `D331p_Multitouch.im4p`, Plasma preset
-  `apple,d331p.conf`, PulseAudio profile `d331p.conf`.
+The XR's display, touch and Bluetooth (over UART) are wired differently from
+the XS Max. Project Cascadia's `t8020-n841.dts` has them. Its barometer sits
+on the AOP SPI bus instead of I2C, and its modem wants 0x80000054 as the
+StartAck hardware config.
+
+A few files are named after the XS Max board: the touch firmware
+`D331p_Multitouch.im4p`, the Plasma preset `apple,d331p.conf` and the
+PulseAudio profile `d331p.conf`.
