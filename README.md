@@ -83,7 +83,7 @@ This runs Linux from RAM and leaves the phone as it was.
 2. Build `boot.bin`, the kernel image m1n1 loads from the NVMe:
 
    ```sh
-   make bootbin BOOTARGS="earlycon console=tty0 ignore_loglevel cma=64M hl_rd=nvme"
+   make bootbin
    ```
 
 3. Boot the phone from the PC, as in step 5 above.

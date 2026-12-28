@@ -239,11 +239,11 @@ $(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init
 	{ gzip -dc $(INITRAMFS); cat $(FW_CPIOS); \
 	  cd tools/initramfs && echo init | cpio -o -H newc -R 0:0 2>/dev/null; } | gzip -9 > $@
 
-# $(call payload,M1N1 BUILD): m1n1, bootargs, DT, kernel, initramfs
-payload = { cat $(1); echo 'chosen.bootargs=$(BOOTARGS)'; cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); }
+# $(call payload,M1N1 BUILD,BOOTARGS): m1n1, bootargs, DT, kernel, initramfs
+payload = { cat $(1); echo 'chosen.bootargs=$(2)'; cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); }
 
 $(KERNELCACHE): $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
-	$(call payload,$(M1N1)) > $(MACHO)
+	$(call payload,$(M1N1),$(BOOTARGS)) > $(MACHO)
 	ipsw img4 create --input $(MACHO) --type rkrn --compress lzss \
 	    --extra $(MONITOR) --im4m $(IM4M) --output $@
 	@echo "built $@ ($$(stat -c%s $@) bytes)"
@@ -253,8 +253,9 @@ $(KERNELCACHE): $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
 BOOT_PART := 65f10032-02c6-4a7b-8623-373969fc66c4
 bootbin: $(IBOOT)/boot.bin $(IBOOT)/kernelcache-chainload.img4
 
+# hl_rd=nvme: the initramfs switches to Nura on nvme0n1p2.
 $(IBOOT)/boot.bin: $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
-	$(call payload,$(M1N1_SRC)/build/m1n1.bin) > $@
+	$(call payload,$(M1N1_SRC)/build/m1n1.bin,$(BOOTARGS) hl_rd=nvme) > $@
 
 $(IBOOT)/kernelcache-chainload.img4: $(M1N1) FORCE | $(IBOOT)
 	{ cat $(M1N1); echo 'chainload=$(BOOT_PART);*'; } > $(IBOOT)/chainload.macho
