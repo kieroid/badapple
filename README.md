@@ -7,9 +7,10 @@ postmarketOS) with Plasma Mobile off the internal NVMe.
 See [devices](docs/devices.md) for which phones work and how well, and
 [docs](docs/README.md) for the hardware notes.
 
-Written with help from an LLM, including the reverse engineering of Apple
-firmware, so this is not clean-room work. Human reviewed and tested on real
-hardware.
+> [!WARNING]
+> Written with help from an LLM, including the reverse engineering of Apple
+> firmware, so this is not clean-room work. Human reviewed and tested on real
+> hardware.
 
 ## You need
 
