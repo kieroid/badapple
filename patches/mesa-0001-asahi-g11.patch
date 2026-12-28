@@ -1,5 +1,5 @@
 diff --git a/src/asahi/compiler/agx_compile.c b/src/asahi/compiler/agx_compile.c
-index 1492992..05f295e 100644
+index 14929928..05f295e6 100644
 --- a/src/asahi/compiler/agx_compile.c
 +++ b/src/asahi/compiler/agx_compile.c
 @@ -21,6 +21,7 @@
@@ -536,7 +536,7 @@ index 1492992..05f295e 100644
              nir_var_function_temp, ~0);
     NIR_PASS(_, nir, nir_lower_global_vars_to_local);
 diff --git a/src/asahi/compiler/agx_compile.h b/src/asahi/compiler/agx_compile.h
-index 4b10423..ebe0c7b 100644
+index 4b104232..ebe0c7b1 100644
 --- a/src/asahi/compiler/agx_compile.h
 +++ b/src/asahi/compiler/agx_compile.h
 @@ -5,6 +5,7 @@
@@ -597,7 +597,7 @@ index 4b10423..ebe0c7b 100644
     .lower_fquantize2f16 = true,
     .compact_arrays = true,
 diff --git a/src/asahi/compiler/agx_compiler.h b/src/asahi/compiler/agx_compiler.h
-index 4546093..ee265af 100644
+index 45460934..ee265af1 100644
 --- a/src/asahi/compiler/agx_compiler.h
 +++ b/src/asahi/compiler/agx_compiler.h
 @@ -6,6 +6,7 @@
@@ -619,7 +619,7 @@ index 4546093..ee265af 100644
  /* Semi-arbitrary limit for spill slot allocation */
  #define AGX_NUM_MODELED_REGS_LOG2 (11)
 diff --git a/src/asahi/compiler/agx_insert_waits.c b/src/asahi/compiler/agx_insert_waits.c
-index 75bfd00..f11a26a 100644
+index 75bfd009..f11a26ab 100644
 --- a/src/asahi/compiler/agx_insert_waits.c
 +++ b/src/asahi/compiler/agx_insert_waits.c
 @@ -15,6 +15,11 @@
@@ -635,7 +635,7 @@ index 75bfd00..f11a26a 100644
  }
  
 diff --git a/src/asahi/compiler/agx_lower_spill.c b/src/asahi/compiler/agx_lower_spill.c
-index d5ab85e..d57aa3e 100644
+index d5ab85e7..d57aa3e1 100644
 --- a/src/asahi/compiler/agx_lower_spill.c
 +++ b/src/asahi/compiler/agx_lower_spill.c
 @@ -47,16 +47,63 @@ spill_fill(agx_builder *b, agx_instr *I, enum agx_size size, unsigned channels,
@@ -704,7 +704,7 @@ index d5ab85e..d57aa3e 100644
        if (I->op != AGX_OPCODE_MOV || (!I->dest[0].memory && !I->src[0].memory))
           continue;
 diff --git a/src/asahi/compiler/agx_lower_uniform_sources.c b/src/asahi/compiler/agx_lower_uniform_sources.c
-index 3aeb3a4..b3073c5 100644
+index 3aeb3a40..b3073c5d 100644
 --- a/src/asahi/compiler/agx_lower_uniform_sources.c
 +++ b/src/asahi/compiler/agx_lower_uniform_sources.c
 @@ -41,9 +41,9 @@ agx_instr_accepts_uniform(enum agx_opcode op, unsigned src_index,
@@ -720,7 +720,7 @@ index 3aeb3a4..b3073c5 100644
        return src_index == 3;
     case AGX_OPCODE_BLOCK_IMAGE_STORE:
 diff --git a/src/asahi/compiler/agx_nir.h b/src/asahi/compiler/agx_nir.h
-index c037150..a7dc21d 100644
+index c0371502..a7dc21d3 100644
 --- a/src/asahi/compiler/agx_nir.h
 +++ b/src/asahi/compiler/agx_nir.h
 @@ -25,5 +25,8 @@ bool agx_nir_lower_fminmax(struct nir_shader *s);
@@ -733,7 +733,7 @@ index c037150..a7dc21d 100644
 +bool agx_nir_lower_g11_layered_image_store(struct nir_shader *s);
  bool agx_nir_needs_texture_crawl(struct nir_instr *instr);
 diff --git a/src/asahi/compiler/agx_nir_lower_address.c b/src/asahi/compiler/agx_nir_lower_address.c
-index d59860f..36a26b5 100644
+index d59860f7..36a26b59 100644
 --- a/src/asahi/compiler/agx_nir_lower_address.c
 +++ b/src/asahi/compiler/agx_nir_lower_address.c
 @@ -5,6 +5,7 @@
@@ -804,7 +804,7 @@ index d59860f..36a26b5 100644
      */
     do {
 diff --git a/src/asahi/compiler/agx_nir_lower_discard_zs_emit.c b/src/asahi/compiler/agx_nir_lower_discard_zs_emit.c
-index 07bf42a..ed46c9f 100644
+index 07bf42aa..ed46c9fe 100644
 --- a/src/asahi/compiler/agx_nir_lower_discard_zs_emit.c
 +++ b/src/asahi/compiler/agx_nir_lower_discard_zs_emit.c
 @@ -54,6 +54,10 @@ lower_zs_emit(nir_block *block, bool force_early_z)
@@ -819,7 +819,7 @@ index 07bf42a..ed46c9f 100644
           value = nir_u2u16(&b, value);
  
 diff --git a/src/asahi/compiler/agx_nir_lower_texture.c b/src/asahi/compiler/agx_nir_lower_texture.c
-index 616d0b0..54d0811 100644
+index 616d0b0e..54d08110 100644
 --- a/src/asahi/compiler/agx_nir_lower_texture.c
 +++ b/src/asahi/compiler/agx_nir_lower_texture.c
 @@ -8,6 +8,7 @@
@@ -1509,7 +1509,7 @@ index 616d0b0..54d0811 100644
  agx_nir_lower_multisampled_image_store(nir_shader *s)
  {
 diff --git a/src/asahi/compiler/agx_nir_opt_preamble.c b/src/asahi/compiler/agx_nir_opt_preamble.c
-index 3eb80e9..c8740d8 100644
+index 3eb80e95..c8740d88 100644
 --- a/src/asahi/compiler/agx_nir_opt_preamble.c
 +++ b/src/asahi/compiler/agx_nir_opt_preamble.c
 @@ -318,7 +318,7 @@ static const nir_opt_preamble_options preamble_options = {
@@ -1522,7 +1522,7 @@ index 3eb80e9..c8740d8 100644
     /* We have at least 32 texture state registers. TODO: check for more? */
     .preamble_storage_size[nir_preamble_class_image] = 32,
 diff --git a/src/asahi/compiler/agx_nir_texture.h b/src/asahi/compiler/agx_nir_texture.h
-index d132c67..b9cf662 100644
+index d132c670..b9cf6620 100644
 --- a/src/asahi/compiler/agx_nir_texture.h
 +++ b/src/asahi/compiler/agx_nir_texture.h
 @@ -8,6 +8,12 @@
@@ -1539,7 +1539,7 @@ index d132c67..b9cf662 100644
  #define AGX_TEXTURE_FLAG_CLAMP_TO_0 (1 << 1)
  
 diff --git a/src/asahi/compiler/agx_opcodes.py b/src/asahi/compiler/agx_opcodes.py
-index f5afa46..7cd478a 100644
+index f5afa462..7cd478ae 100644
 --- a/src/asahi/compiler/agx_opcodes.py
 +++ b/src/asahi/compiler/agx_opcodes.py
 @@ -378,7 +378,7 @@ op("iterproj", (0x21, 8, _), srcs = 3, imms = [CHANNELS, INTERPOLATION])
@@ -1552,7 +1552,7 @@ index f5afa46..7cd478a 100644
  op("trap", (0x08, 2, _), dests = 0, can_eliminate = False,
     schedule_class = "invalid")
 diff --git a/src/asahi/compiler/agx_opt_compact_constants.c b/src/asahi/compiler/agx_opt_compact_constants.c
-index 6baad35..309b825 100644
+index 6baad35e..309b8258 100644
 --- a/src/asahi/compiler/agx_opt_compact_constants.c
 +++ b/src/asahi/compiler/agx_opt_compact_constants.c
 @@ -41,7 +41,11 @@ agx_opt_compact_constants(agx_context *ctx)
@@ -1569,7 +1569,7 @@ index 6baad35..309b825 100644
                 I->imm = compact;
                 BITSET_SET(replaced, v);
 diff --git a/src/asahi/compiler/agx_pack.c b/src/asahi/compiler/agx_pack.c
-index 6236c3c..117db5c 100644
+index 6236c3cf..117db5ce 100644
 --- a/src/asahi/compiler/agx_pack.c
 +++ b/src/asahi/compiler/agx_pack.c
 @@ -553,6 +553,26 @@ agx_pack_alu(struct util_dynarray *emission, agx_instr *I)
@@ -1888,7 +1888,7 @@ index 6236c3c..117db5c 100644
                         (I->zs << 29);
  
 diff --git a/src/asahi/compiler/agx_register_allocate.c b/src/asahi/compiler/agx_register_allocate.c
-index 36ddcd5..9af5428 100644
+index 36ddcd58..9af5428c 100644
 --- a/src/asahi/compiler/agx_register_allocate.c
 +++ b/src/asahi/compiler/agx_register_allocate.c
 @@ -1018,6 +1018,35 @@ kill_source(struct ra_ctx *rctx, const agx_instr *I, unsigned s)
@@ -2168,7 +2168,7 @@ index 36ddcd5..9af5428 100644
     if (agx_compiler_debug & AGX_DBG_DEMAND)
        max_regs = ALIGN_POT(MAX2(demand, 12), reg_file_alignment);
 diff --git a/src/asahi/drm-shim/asahi_noop.c b/src/asahi/drm-shim/asahi_noop.c
-index bfbd9c0..01e051e 100644
+index bfbd9c03..01e051eb 100644
 --- a/src/asahi/drm-shim/asahi_noop.c
 +++ b/src/asahi/drm-shim/asahi_noop.c
 @@ -9,12 +9,20 @@
@@ -2198,7 +2198,7 @@ index bfbd9c0..01e051e 100644
  
 diff --git a/src/asahi/genxml/agx_g11.h b/src/asahi/genxml/agx_g11.h
 new file mode 100644
-index 0000000..7bb3f09
+index 00000000..7bb3f097
 --- /dev/null
 +++ b/src/asahi/genxml/agx_g11.h
 @@ -0,0 +1,15 @@
@@ -2218,7 +2218,7 @@ index 0000000..7bb3f09
 + */
 +#define AGX_G11 1
 diff --git a/src/asahi/genxml/agx_pack_header.h b/src/asahi/genxml/agx_pack_header.h
-index 2f238f2..1c3294f 100644
+index 2f238f29..1c3294f9 100644
 --- a/src/asahi/genxml/agx_pack_header.h
 +++ b/src/asahi/genxml/agx_pack_header.h
 @@ -8,6 +8,8 @@
@@ -2231,7 +2231,7 @@ index 2f238f2..1c3294f 100644
  #include "util/bitpack_helpers.h"
  
 diff --git a/src/asahi/genxml/cmdbuf.xml b/src/asahi/genxml/cmdbuf.xml
-index c2979f9..1395cca 100644
+index c2979f9d..1395cca5 100644
 --- a/src/asahi/genxml/cmdbuf.xml
 +++ b/src/asahi/genxml/cmdbuf.xml
 @@ -221,24 +221,27 @@
@@ -2448,7 +2448,7 @@ index c2979f9..1395cca 100644
      <field name="Texture state register count" size="5" start="4" type="uint" modifier="groups(8)"/>
      <field name="Sampler state register count" size="3" start="9" type="Sampler states"/>
 diff --git a/src/asahi/isa/AGX2.xml b/src/asahi/isa/AGX2.xml
-index f3e6733..2fd210d 100644
+index f3e67337..2fd210d1 100644
 --- a/src/asahi/isa/AGX2.xml
 +++ b/src/asahi/isa/AGX2.xml
 @@ -1103,7 +1103,7 @@
@@ -2461,7 +2461,7 @@ index f3e6733..2fd210d 100644
  
    <ins name="trap" length="2">
 diff --git a/src/asahi/layout/layout.c b/src/asahi/layout/layout.c
-index 4ff4529..a271a25 100644
+index 4ff45296..a271a258 100644
 --- a/src/asahi/layout/layout.c
 +++ b/src/asahi/layout/layout.c
 @@ -3,6 +3,7 @@
@@ -2492,7 +2492,7 @@ index 4ff4529..a271a25 100644
     switch (blocksize_B) {
     case  1: return (struct ail_tile) { 128, 128 };
 diff --git a/src/asahi/layout/tiling.cc b/src/asahi/layout/tiling.cc
-index 084d727..1a0f529 100644
+index 084d7270..1a0f5299 100644
 --- a/src/asahi/layout/tiling.cc
 +++ b/src/asahi/layout/tiling.cc
 @@ -9,6 +9,7 @@
@@ -2556,7 +2556,7 @@ index 084d727..1a0f529 100644
     unsigned log2_tile_height_el = util_logbase2(tile_size.height_el);
  
 diff --git a/src/asahi/lib/agx_bg_eot.c b/src/asahi/lib/agx_bg_eot.c
-index 1cb8fab..3e1d5a9 100644
+index 1cb8fab4..3e1d5a94 100644
 --- a/src/asahi/lib/agx_bg_eot.c
 +++ b/src/asahi/lib/agx_bg_eot.c
 @@ -123,7 +123,8 @@ agx_build_background_shader(struct agx_bg_eot_cache *cache,
@@ -2619,7 +2619,7 @@ index 1cb8fab..3e1d5a9 100644
     if (info->nr_preamble_gprs) {
        agx_usc_pack(&b, PRESHADER, cfg) {
 diff --git a/src/asahi/lib/agx_device.c b/src/asahi/lib/agx_device.c
-index 04d21f8..ef9ca90 100644
+index 04d21f85..ef9ca906 100644
 --- a/src/asahi/lib/agx_device.c
 +++ b/src/asahi/lib/agx_device.c
 @@ -110,16 +110,21 @@ static int
@@ -2696,7 +2696,7 @@ index 04d21f8..ef9ca90 100644
     /* Capture heap overlap with main heap and is allocated in reverse */
     util_vma_heap_init(&dev->capture_heap, user_start, user_size);
 diff --git a/src/asahi/lib/agx_helpers.h b/src/asahi/lib/agx_helpers.h
-index bf7dfb9..975c603 100644
+index bf7dfb9a..975c6034 100644
 --- a/src/asahi/lib/agx_helpers.h
 +++ b/src/asahi/lib/agx_helpers.h
 @@ -11,6 +11,7 @@
@@ -2863,7 +2863,7 @@ index bf7dfb9..975c603 100644
  
  static enum agx_sample_count
 diff --git a/src/asahi/lib/agx_linker.c b/src/asahi/lib/agx_linker.c
-index 445b939..ed4010a 100644
+index 445b939f..ed4010a1 100644
 --- a/src/asahi/lib/agx_linker.c
 +++ b/src/asahi/lib/agx_linker.c
 @@ -40,6 +40,12 @@ static const uint8_t sample_loop_header[] = {
@@ -2915,7 +2915,7 @@ index 445b939..ed4010a 100644
           cfg.tag_write_disable = tag_write_disable;
           cfg.disable_tri_merging = disable_tri_merging;
 diff --git a/src/asahi/lib/agx_linker.h b/src/asahi/lib/agx_linker.h
-index 419dccf..7ace67f 100644
+index 419dccf1..7ace67f2 100644
 --- a/src/asahi/lib/agx_linker.h
 +++ b/src/asahi/lib/agx_linker.h
 @@ -30,6 +30,12 @@ struct agx_linked_shader {
@@ -2942,7 +2942,7 @@ index 419dccf..7ace67f 100644
  
  void agx_nir_vs_prolog(struct nir_builder *b, const void *key_);
 diff --git a/src/asahi/lib/agx_nir_lower_msaa.c b/src/asahi/lib/agx_nir_lower_msaa.c
-index 351b4b8..27edc27 100644
+index 351b4b86..27edc27d 100644
 --- a/src/asahi/lib/agx_nir_lower_msaa.c
 +++ b/src/asahi/lib/agx_nir_lower_msaa.c
 @@ -92,6 +92,10 @@ agx_nir_wrap_per_sample_loop(nir_shader *shader, uint8_t nr_samples)
@@ -2957,7 +2957,7 @@ index 351b4b8..27edc27 100644
        bit = nir_load_var(&b, i);
        nir_break_if(&b, nir_uge(&b, bit, end_bit));
 diff --git a/src/asahi/lib/agx_nir_lower_tilebuffer.c b/src/asahi/lib/agx_nir_lower_tilebuffer.c
-index e20a3ca..02e4677 100644
+index e20a3caf..02e46774 100644
 --- a/src/asahi/lib/agx_nir_lower_tilebuffer.c
 +++ b/src/asahi/lib/agx_nir_lower_tilebuffer.c
 @@ -68,6 +68,17 @@ store_tilebuffer(nir_builder *b, struct agx_tilebuffer_layout *tib,
@@ -3161,7 +3161,7 @@ index e20a3ca..02e4677 100644
           *(ctx->translucent) = true;
  
 diff --git a/src/asahi/lib/agx_nir_lower_uvs.c b/src/asahi/lib/agx_nir_lower_uvs.c
-index 75d3c0d..166a8d2 100644
+index 75d3c0d0..166a8d22 100644
 --- a/src/asahi/lib/agx_nir_lower_uvs.c
 +++ b/src/asahi/lib/agx_nir_lower_uvs.c
 @@ -129,6 +129,17 @@ write_layer_viewport_sysval(struct ctx *ctx)
@@ -3208,7 +3208,7 @@ index 75d3c0d..166a8d2 100644
     *generate_primitive_id = false;
  
 diff --git a/src/asahi/lib/agx_nir_prolog_epilog.c b/src/asahi/lib/agx_nir_prolog_epilog.c
-index f523e44..ee78e30 100644
+index f523e443..ee78e301 100644
 --- a/src/asahi/lib/agx_nir_prolog_epilog.c
 +++ b/src/asahi/lib/agx_nir_prolog_epilog.c
 @@ -426,6 +426,9 @@ agx_nir_fs_epilog(nir_builder *b, const void *key_)
@@ -3222,7 +3222,7 @@ index f523e44..ee78e30 100644
     nir_lower_blend_options opts = {
        .scalar_blend_const = true,
 diff --git a/src/asahi/lib/agx_ppp.h b/src/asahi/lib/agx_ppp.h
-index 2a7f710..5095e20 100644
+index 2a7f710e..5095e20d 100644
 --- a/src/asahi/lib/agx_ppp.h
 +++ b/src/asahi/lib/agx_ppp.h
 @@ -41,7 +41,8 @@ agx_ppp_update_size(struct AGX_PPP_HEADER *present)
@@ -3266,7 +3266,7 @@ index 2a7f710..5095e20 100644
  agx_ppp_push_merged_blobs(struct agx_ppp_update *ppp, size_t length,
                            void *src1_, void *src2_)
 diff --git a/src/asahi/lib/agx_tilebuffer.c b/src/asahi/lib/agx_tilebuffer.c
-index f79180d..80fe4ef 100644
+index f79180d2..80fe4ef0 100644
 --- a/src/asahi/lib/agx_tilebuffer.c
 +++ b/src/asahi/lib/agx_tilebuffer.c
 @@ -5,6 +5,7 @@
@@ -3348,7 +3348,7 @@ index f79180d..80fe4ef 100644
   * With attachmentless rendering in Vulkan, the sample count may not known until
   * draw-time. It's convenient to construct an agx_tilebuffer_layout anyway when
 diff --git a/src/asahi/lib/agx_tilebuffer.h b/src/asahi/lib/agx_tilebuffer.h
-index 49017f5..c78baa9 100644
+index 49017f51..c78baa98 100644
 --- a/src/asahi/lib/agx_tilebuffer.h
 +++ b/src/asahi/lib/agx_tilebuffer.h
 @@ -35,6 +35,11 @@ struct agx_tilebuffer_layout {
@@ -3411,7 +3411,7 @@ index 49017f5..c78baa9 100644
                                  unsigned nr_samples);
  
 diff --git a/src/asahi/lib/agx_usc.h b/src/asahi/lib/agx_usc.h
-index 123208a..5394d98 100644
+index 123208a9..5394d981 100644
 --- a/src/asahi/lib/agx_usc.h
 +++ b/src/asahi/lib/agx_usc.h
 @@ -65,6 +65,54 @@ agx_usc_shared(struct agx_usc_builder *b, uint16_t local_size,
@@ -3470,7 +3470,7 @@ index 123208a..5394d98 100644
  agx_usc_immediates(struct agx_usc_builder *b, const struct agx_rodata *ro,
                     uint64_t base_addr)
 diff --git a/src/asahi/lib/decode.c b/src/asahi/lib/decode.c
-index 3d1ccb0..76c8308 100644
+index 3d1ccb0e..76c83086 100644
 --- a/src/asahi/lib/decode.c
 +++ b/src/asahi/lib/decode.c
 @@ -27,7 +27,8 @@ static void
@@ -3584,7 +3584,7 @@ index 3d1ccb0..76c8308 100644
        agx_unpack(agxdecode_dump_stream, map, INDEX_LIST, hdr);
        DUMP_UNPACKED(INDEX_LIST, hdr, "Index List\n");
 diff --git a/src/asahi/libagx/copy.cl b/src/asahi/libagx/copy.cl
-index b5045e1..1e949b4 100644
+index b5045e18..1e949b40 100644
 --- a/src/asahi/libagx/copy.cl
 +++ b/src/asahi/libagx/copy.cl
 @@ -27,6 +27,16 @@ libagx_copy_uchar(global uint8_t *dest, global uint8_t *src)
@@ -3605,7 +3605,7 @@ index b5045e1..1e949b4 100644
  libagx_fill_uint4(global uint4 *address, uint layer_stride_uint4, uint a,
                    uint b, uint c, uint d)
 diff --git a/src/asahi/libagx/libagx_dgc.h b/src/asahi/libagx/libagx_dgc.h
-index d8266b6..45270ba 100644
+index d8266b66..45270bab 100644
 --- a/src/asahi/libagx/libagx_dgc.h
 +++ b/src/asahi/libagx/libagx_dgc.h
 @@ -234,6 +234,15 @@ agx_cdm_launch(GLOBAL uint32_t *out, enum agx_chip chip, struct agx_grid grid,
@@ -3718,7 +3718,7 @@ index d8266b6..45270ba 100644
     if (start_halfs & BITFIELD_BIT(8)) {
        agx_usc_pack(b, UNIFORM_HIGH, cfg) {
 diff --git a/src/asahi/libagx/texture.cl b/src/asahi/libagx/texture.cl
-index f6bf75a..4f4ec6f 100644
+index f6bf75a8..3e55a098 100644
 --- a/src/asahi/libagx/texture.cl
 +++ b/src/asahi/libagx/texture.cl
 @@ -32,13 +32,9 @@ libagx_txs(constant struct agx_texture_packed *ptr, uint16_t lod,
@@ -3816,8 +3816,24 @@ index f6bf75a..4f4ec6f 100644
  uint64_t
  libagx_buffer_texel_address(constant const struct agx_pbe_packed *ptr,
                              uint4 coord, uint bytes_per_pixel_B)
+@@ -232,9 +277,13 @@ libagx_texture_load_rgb32(constant struct agx_texture_packed *ptr, uint coord,
+     * still use the free 64-bit add-extend-shift for the rest.
+     */
+    uint64_t addr = d.address + ((uint64_t)(coord * 3)) * 4;
+-   constant uint3 *data = (constant uint3 *)addr;
+ 
+-   return (uint4)(*data, is_float ? as_uint(1.0f) : 1);
++   /* vload3, as a uint3 is 16 bytes and the load may be widened to 4 words,
++    * which reads past the end of the buffer for the last texel.
++    */
++   uint3 data = vload3(0, (constant uint *)addr);
++
++   return (uint4)(data, is_float ? as_uint(1.0f) : 1);
+ }
+ 
+ uint
 diff --git a/src/asahi/vulkan/hk_cmd_buffer.c b/src/asahi/vulkan/hk_cmd_buffer.c
-index b527e97..d42e3cd 100644
+index b527e97a..d42e3cd4 100644
 --- a/src/asahi/vulkan/hk_cmd_buffer.c
 +++ b/src/asahi/vulkan/hk_cmd_buffer.c
 @@ -5,6 +5,7 @@
@@ -4132,7 +4148,7 @@ index b527e97..d42e3cd 100644
     struct agx_ptr T = hk_pool_alloc(cmd, size, 256);
  
 diff --git a/src/asahi/vulkan/hk_cmd_buffer.h b/src/asahi/vulkan/hk_cmd_buffer.h
-index 6a06060..2f3030c 100644
+index 6a06060a..2f3030c1 100644
 --- a/src/asahi/vulkan/hk_cmd_buffer.h
 +++ b/src/asahi/vulkan/hk_cmd_buffer.h
 @@ -100,6 +100,11 @@ struct hk_root_descriptor_table {
@@ -4280,7 +4296,7 @@ index 6a06060..2f3030c 100644
  
  void hk_dispatch_precomp(struct hk_cmd_buffer *cmd, struct agx_grid grid,
 diff --git a/src/asahi/vulkan/hk_cmd_clear.c b/src/asahi/vulkan/hk_cmd_clear.c
-index a1fab54..715dcca 100644
+index a1fab549..715dccaa 100644
 --- a/src/asahi/vulkan/hk_cmd_clear.c
 +++ b/src/asahi/vulkan/hk_cmd_clear.c
 @@ -59,6 +59,12 @@ hk_clear_image(struct hk_cmd_buffer *cmd, struct hk_image *image,
@@ -4297,7 +4313,7 @@ index a1fab54..715dcca 100644
           bool stencil = format == PIPE_FORMAT_S8_UINT;
  
 diff --git a/src/asahi/vulkan/hk_cmd_dispatch.c b/src/asahi/vulkan/hk_cmd_dispatch.c
-index 7cb08bb..9f56d29 100644
+index 7cb08bb1..9f56d29d 100644
 --- a/src/asahi/vulkan/hk_cmd_dispatch.c
 +++ b/src/asahi/vulkan/hk_cmd_dispatch.c
 @@ -79,6 +79,10 @@ hk_dispatch_with_usc(struct hk_device *dev, struct hk_cs *cs,
@@ -4312,7 +4328,7 @@ index 7cb08bb..9f56d29 100644
  
     hk_dispatch_with_usc_launch(dev, cs, launch, usc, grid, local_size);
 diff --git a/src/asahi/vulkan/hk_cmd_draw.c b/src/asahi/vulkan/hk_cmd_draw.c
-index 237f26d..86379d3 100644
+index 237f26dd..86379d38 100644
 --- a/src/asahi/vulkan/hk_cmd_draw.c
 +++ b/src/asahi/vulkan/hk_cmd_draw.c
 @@ -201,6 +201,7 @@ hk_cmd_buffer_begin_graphics(struct hk_cmd_buffer *cmd,
@@ -5306,7 +5322,7 @@ index 237f26d..86379d3 100644
           assert(!geom && !tess && !adj);
           perf_debug(cmd, "lowering robust index buffer");
 diff --git a/src/asahi/vulkan/hk_cmd_meta.c b/src/asahi/vulkan/hk_cmd_meta.c
-index abe4eb7..f3fcf6c 100644
+index abe4eb7d..f3fcf6c7 100644
 --- a/src/asahi/vulkan/hk_cmd_meta.c
 +++ b/src/asahi/vulkan/hk_cmd_meta.c
 @@ -62,6 +62,7 @@ hk_device_init_meta(struct hk_device *dev)
@@ -5436,7 +5452,7 @@ index abe4eb7..f3fcf6c 100644
     hk_meta_begin(cmd, &save, bind_point);
  
 diff --git a/src/asahi/vulkan/hk_descriptor_set.c b/src/asahi/vulkan/hk_descriptor_set.c
-index 09ec774..befe991 100644
+index 09ec7748..befe9917 100644
 --- a/src/asahi/vulkan/hk_descriptor_set.c
 +++ b/src/asahi/vulkan/hk_descriptor_set.c
 @@ -81,6 +81,7 @@ write_sampled_image_view_desc(struct hk_descriptor_set *set,
@@ -5460,7 +5476,7 @@ index 09ec774..befe991 100644
  
        if (sampler->has_border) {
 diff --git a/src/asahi/vulkan/hk_descriptor_set.h b/src/asahi/vulkan/hk_descriptor_set.h
-index 54f9fc2..039c53a 100644
+index 54f9fc2e..039c53a1 100644
 --- a/src/asahi/vulkan/hk_descriptor_set.h
 +++ b/src/asahi/vulkan/hk_descriptor_set.h
 @@ -37,7 +37,11 @@ struct hk_sampled_image_descriptor {
@@ -5477,7 +5493,7 @@ index 54f9fc2..039c53a 100644
     uint32_t border[4];
     uint8_t pad2[4];
 diff --git a/src/asahi/vulkan/hk_format.c b/src/asahi/vulkan/hk_format.c
-index 28c2b49..425e64e 100644
+index 28c2b495..425e64ed 100644
 --- a/src/asahi/vulkan/hk_format.c
 +++ b/src/asahi/vulkan/hk_format.c
 @@ -34,6 +34,12 @@ hk_modifier_features(const struct agx_device *dev, uint64_t mod,
@@ -5494,7 +5510,7 @@ index 28c2b49..425e64e 100644
     if (mod == DRM_FORMAT_MOD_APPLE_GPU_TILED_COMPRESSED &&
         !hk_can_compress_format(dev, vk_format))
 diff --git a/src/asahi/vulkan/hk_image.c b/src/asahi/vulkan/hk_image.c
-index 2f9c2d7..ff43115 100644
+index 2f9c2d77..ff431151 100644
 --- a/src/asahi/vulkan/hk_image.c
 +++ b/src/asahi/vulkan/hk_image.c
 @@ -54,6 +54,20 @@ hk_get_image_plane_format_features(struct hk_physical_device *pdev,
@@ -5630,7 +5646,7 @@ index 2f9c2d7..ff43115 100644
  
           /* TODO: Maybe optimize this, our GL driver doesn't bother though */
 diff --git a/src/asahi/vulkan/hk_image.h b/src/asahi/vulkan/hk_image.h
-index a35dee9..2523445 100644
+index a35dee9d..25234451 100644
 --- a/src/asahi/vulkan/hk_image.h
 +++ b/src/asahi/vulkan/hk_image.h
 @@ -7,6 +7,7 @@
@@ -5660,7 +5676,7 @@ index a35dee9..2523445 100644
  hk_image_plane_base_address(const struct hk_image_plane *plane)
  {
 diff --git a/src/asahi/vulkan/hk_image_view.c b/src/asahi/vulkan/hk_image_view.c
-index 27e13e7..299c31a 100644
+index 27e13e73..299c31ae 100644
 --- a/src/asahi/vulkan/hk_image_view.c
 +++ b/src/asahi/vulkan/hk_image_view.c
 @@ -53,6 +53,15 @@ static enum agx_texture_dimension
@@ -5972,7 +5988,7 @@ index 27e13e7..299c31a 100644
  
  static VkResult
 diff --git a/src/asahi/vulkan/hk_image_view.h b/src/asahi/vulkan/hk_image_view.h
-index a4f5546..b7998e1 100644
+index a4f5546d..b7998e19 100644
 --- a/src/asahi/vulkan/hk_image_view.h
 +++ b/src/asahi/vulkan/hk_image_view.h
 @@ -22,6 +22,7 @@ struct hk_image_view {
@@ -5984,7 +6000,7 @@ index a4f5546..b7998e1 100644
        struct agx_texture_packed ia, sampled, ro_storage, background,
           layered_background, emrt_texture;
 diff --git a/src/asahi/vulkan/hk_nir_lower_descriptors.c b/src/asahi/vulkan/hk_nir_lower_descriptors.c
-index 35a1671..025ae27 100644
+index 35a1671f..025ae271 100644
 --- a/src/asahi/vulkan/hk_nir_lower_descriptors.c
 +++ b/src/asahi/vulkan/hk_nir_lower_descriptors.c
 @@ -573,6 +573,13 @@ try_lower_intrin(nir_builder *b, nir_intrinsic_instr *intrin,
@@ -6029,7 +6045,7 @@ index 35a1671..025ae27 100644
        unsigned offs = offsetof(struct hk_sampled_image_descriptor, border);
  
 diff --git a/src/asahi/vulkan/hk_physical_device.c b/src/asahi/vulkan/hk_physical_device.c
-index c26f6fb..c6fabfd 100644
+index c26f6fbd..c6fabfde 100644
 --- a/src/asahi/vulkan/hk_physical_device.c
 +++ b/src/asahi/vulkan/hk_physical_device.c
 @@ -42,7 +42,8 @@ hk_get_vk_version()
@@ -6297,7 +6313,7 @@ index c26f6fb..c6fabfd 100644
        .shaderDenormPreserveFloat64 = false,
        .shaderDenormFlushToZeroFloat16 = false,
 diff --git a/src/asahi/vulkan/hk_private.h b/src/asahi/vulkan/hk_private.h
-index df6915f..cec447e 100644
+index df6915f9..cec447e3 100644
 --- a/src/asahi/vulkan/hk_private.h
 +++ b/src/asahi/vulkan/hk_private.h
 @@ -16,6 +16,7 @@
@@ -6309,7 +6325,7 @@ index df6915f..cec447e 100644
  #define HK_MIN_TEXEL_BUFFER_ALIGNMENT    16
  #define HK_MIN_UBO_ALIGNMENT             64
 diff --git a/src/asahi/vulkan/hk_queue.c b/src/asahi/vulkan/hk_queue.c
-index e7e6aec..7a56372 100644
+index e7e6aec2..7a56372b 100644
 --- a/src/asahi/vulkan/hk_queue.c
 +++ b/src/asahi/vulkan/hk_queue.c
 @@ -164,6 +164,13 @@ asahi_fill_vdm_command(struct hk_device *dev, struct hk_cs *cs,
@@ -6339,7 +6355,7 @@ index e7e6aec..7a56372 100644
  
     return VK_SUCCESS;
 diff --git a/src/asahi/vulkan/hk_sampler.c b/src/asahi/vulkan/hk_sampler.c
-index bbd98c0..e16b8d2 100644
+index bbd98c09..e16b8d23 100644
 --- a/src/asahi/vulkan/hk_sampler.c
 +++ b/src/asahi/vulkan/hk_sampler.c
 @@ -212,6 +212,10 @@ hk_CreateSampler(VkDevice device,
@@ -6354,7 +6370,7 @@ index bbd98c0..e16b8d2 100644
     sampler->lod_bias_fp16 = _mesa_float_to_half(info->mipLodBias);
  
 diff --git a/src/asahi/vulkan/hk_shader.c b/src/asahi/vulkan/hk_shader.c
-index 94c92b4..66a9532 100644
+index 94c92b41..66a95321 100644
 --- a/src/asahi/vulkan/hk_shader.c
 +++ b/src/asahi/vulkan/hk_shader.c
 @@ -105,6 +105,28 @@ hk_physical_device_compiler_flags(const struct hk_physical_device *pdev)
@@ -7187,7 +7203,7 @@ index 94c92b4..66a9532 100644
     if (main && main->b.info.has_preamble) {
        agx_usc_pack(&b, PRESHADER, cfg) {
 diff --git a/src/asahi/vulkan/hk_shader.h b/src/asahi/vulkan/hk_shader.h
-index 382f7f1..c4af6a2 100644
+index 382f7f18..c4af6a2b 100644
 --- a/src/asahi/vulkan/hk_shader.h
 +++ b/src/asahi/vulkan/hk_shader.h
 @@ -62,6 +62,14 @@ hk_tess_info_merge(struct hk_tess_info a, struct hk_tess_info b)
@@ -7223,7 +7239,7 @@ index 382f7f1..c4af6a2 100644
      * allocation here.
      */
 diff --git a/src/compiler/nir/nir_opt_shrink_vectors.c b/src/compiler/nir/nir_opt_shrink_vectors.c
-index b3b18e0..9bbb2a9 100644
+index b3b18e07..9bbb2a93 100644
 --- a/src/compiler/nir/nir_opt_shrink_vectors.c
 +++ b/src/compiler/nir/nir_opt_shrink_vectors.c
 @@ -111,8 +111,19 @@ shrink_dest_to_read_mask(nir_def *def, bool shrink_start)
@@ -7249,7 +7265,7 @@ index b3b18e0..9bbb2a9 100644
     if ((def->num_components > rounded) || first_bit > 0) {
        def->num_components = rounded;
 diff --git a/src/drm-shim/device.c b/src/drm-shim/device.c
-index 7df5900..86a3c33 100644
+index 7df59002..86a3c33d 100644
 --- a/src/drm-shim/device.c
 +++ b/src/drm-shim/device.c
 @@ -34,6 +34,7 @@
@@ -7287,7 +7303,7 @@ index 7df5900..86a3c33 100644
     [_IOC_NR(DRM_IOCTL_SYNCOBJ_WAIT)] = drm_shim_ioctl_stub,
     [_IOC_NR(DRM_IOCTL_SYNCOBJ_TRANSFER)] = drm_shim_ioctl_stub,
 diff --git a/src/gallium/drivers/asahi/agx_batch.c b/src/gallium/drivers/asahi/agx_batch.c
-index 75c41cd..79b6620 100644
+index 75c41cd9..79b6620b 100644
 --- a/src/gallium/drivers/asahi/agx_batch.c
 +++ b/src/gallium/drivers/asahi/agx_batch.c
 @@ -126,6 +126,7 @@ agx_batch_init(struct agx_context *ctx,
@@ -7299,7 +7315,7 @@ index 75c41cd..79b6620 100644
     batch->resolve = 0;
     batch->feedback = 0;
 diff --git a/src/gallium/drivers/asahi/agx_blit.c b/src/gallium/drivers/asahi/agx_blit.c
-index c7bdff1..79a05c0 100644
+index c7bdff1c..79a05c0e 100644
 --- a/src/gallium/drivers/asahi/agx_blit.c
 +++ b/src/gallium/drivers/asahi/agx_blit.c
 @@ -229,7 +229,9 @@ asahi_blit_compute_shader(struct pipe_context *ctx, struct asahi_blit_key *key)
@@ -7314,7 +7330,7 @@ index c7bdff1..79a05c0 100644
            !info->scissor_enable && !info->window_rectangle_include &&
            !info->swizzle_enable && info->src.resource->nr_samples <= 1 &&
 diff --git a/src/gallium/drivers/asahi/agx_disk_cache.c b/src/gallium/drivers/asahi/agx_disk_cache.c
-index 6fe688d..79055ad 100644
+index 6fe688d8..79055ad9 100644
 --- a/src/gallium/drivers/asahi/agx_disk_cache.c
 +++ b/src/gallium/drivers/asahi/agx_disk_cache.c
 @@ -64,6 +64,7 @@ write_shader(struct blob *blob, const struct agx_compiled_shader *binary,
@@ -7334,7 +7350,7 @@ index 6fe688d..79055ad 100644
     blob_copy_bytes(blob, binary->push,
                     sizeof(binary->push[0]) * binary->push_range_count);
 diff --git a/src/gallium/drivers/asahi/agx_nir_lower_bindings.c b/src/gallium/drivers/asahi/agx_nir_lower_bindings.c
-index 77e4ca9..e20e6af 100644
+index 77e4ca90..e20e6af2 100644
 --- a/src/gallium/drivers/asahi/agx_nir_lower_bindings.c
 +++ b/src/gallium/drivers/asahi/agx_nir_lower_bindings.c
 @@ -42,6 +42,17 @@ lower(nir_builder *b, nir_instr *instr, void *data)
@@ -7356,7 +7372,7 @@ index 77e4ca9..e20e6af 100644
  
     if (instr->type == nir_instr_type_intrinsic) {
 diff --git a/src/gallium/drivers/asahi/agx_nir_lower_sysvals.c b/src/gallium/drivers/asahi/agx_nir_lower_sysvals.c
-index 6a75c87..627ce59 100644
+index 6a75c87f..627ce595 100644
 --- a/src/gallium/drivers/asahi/agx_nir_lower_sysvals.c
 +++ b/src/gallium/drivers/asahi/agx_nir_lower_sysvals.c
 @@ -231,6 +231,8 @@ lower_intrinsic(nir_builder *b, nir_intrinsic_instr *intr,
@@ -7369,7 +7385,7 @@ index 6a75c87..627ce59 100644
        return NULL;
     }
 diff --git a/src/gallium/drivers/asahi/agx_pipe.c b/src/gallium/drivers/asahi/agx_pipe.c
-index b8a79dd..67b107b 100644
+index b8a79dd2..67b107bd 100644
 --- a/src/gallium/drivers/asahi/agx_pipe.c
 +++ b/src/gallium/drivers/asahi/agx_pipe.c
 @@ -144,8 +144,10 @@ agx_resource_setup(struct agx_device *dev, struct agx_resource *nresource)
@@ -7578,7 +7594,7 @@ index b8a79dd..67b107b 100644
        if ((ent.channels == AGX_CHANNELS_R32G32B32_EMULATED ||
             util_format_is_luminance(tex_format) ||
 diff --git a/src/gallium/drivers/asahi/agx_state.c b/src/gallium/drivers/asahi/agx_state.c
-index 10ced40..acb083e 100644
+index 10ced40d..acb083e1 100644
 --- a/src/gallium/drivers/asahi/agx_state.c
 +++ b/src/gallium/drivers/asahi/agx_state.c
 @@ -29,6 +29,7 @@
@@ -8891,7 +8907,7 @@ index 10ced40..acb083e 100644
  
     agx_launch_internal(batch, grid, wg, launch, stage, usc);
 diff --git a/src/gallium/drivers/asahi/agx_state.h b/src/gallium/drivers/asahi/agx_state.h
-index eea1365..3482053 100644
+index eea1365f..3482053d 100644
 --- a/src/gallium/drivers/asahi/agx_state.h
 +++ b/src/gallium/drivers/asahi/agx_state.h
 @@ -30,6 +30,7 @@
@@ -9009,7 +9025,7 @@ index eea1365..3482053 100644
  agx_resource_valid(struct agx_resource *rsrc, int level)
  {
 diff --git a/src/gallium/include/pipe/p_defines.h b/src/gallium/include/pipe/p_defines.h
-index 7ec5596..c5580e1 100644
+index 7ec5596a..c5580e1e 100644
 --- a/src/gallium/include/pipe/p_defines.h
 +++ b/src/gallium/include/pipe/p_defines.h
 @@ -938,6 +938,8 @@ struct pipe_caps {
@@ -9022,7 +9038,7 @@ index 7ec5596..c5580e1 100644
     bool buffer_map_persistent_coherent;
     bool fake_sw_msaa;
 diff --git a/src/gallium/winsys/kmsro/drm/kmsro_drm_winsys.c b/src/gallium/winsys/kmsro/drm/kmsro_drm_winsys.c
-index 2ead5db..3c5ab17 100644
+index 2ead5dbf..3c5ab173 100644
 --- a/src/gallium/winsys/kmsro/drm/kmsro_drm_winsys.c
 +++ b/src/gallium/winsys/kmsro/drm/kmsro_drm_winsys.c
 @@ -88,7 +88,10 @@ struct pipe_screen *kmsro_drm_screen_create(int kms_fd,
@@ -9038,7 +9054,7 @@ index 2ead5db..3c5ab17 100644
  #endif
        }
 diff --git a/src/mesa/state_tracker/st_pbo.c b/src/mesa/state_tracker/st_pbo.c
-index 7d7bfc2..dae7ab1 100644
+index 7d7bfc28..dae7ab12 100644
 --- a/src/mesa/state_tracker/st_pbo.c
 +++ b/src/mesa/state_tracker/st_pbo.c
 @@ -660,7 +660,7 @@ st_init_pbo_helpers(struct st_context *st)
@@ -9051,7 +9067,7 @@ index 7d7bfc2..dae7ab1 100644
           st->pbo.layers = true;
        } else if (screen->caps.max_geometry_output_vertices >= 3) {
 diff --git a/src/util/u_thread.c b/src/util/u_thread.c
-index 486e968..59b0e2b 100644
+index 486e9688..59b0e2b1 100644
 --- a/src/util/u_thread.c
 +++ b/src/util/u_thread.c
 @@ -86,6 +86,16 @@ int u_thread_create(thrd_t *thrd, int (*routine)(void *), void *param)
@@ -9072,7 +9088,7 @@ index 486e968..59b0e2b 100644
     pthread_sigmask(SIG_SETMASK, &saved_set, NULL);
  #else
 diff --git a/src/vulkan/runtime/vk_meta.h b/src/vulkan/runtime/vk_meta.h
-index 4ebd7db..ca63f27 100644
+index 4ebd7db0..ca63f277 100644
 --- a/src/vulkan/runtime/vk_meta.h
 +++ b/src/vulkan/runtime/vk_meta.h
 @@ -110,6 +110,8 @@ struct vk_meta_device {
@@ -9085,7 +9101,7 @@ index 4ebd7db..ca63f27 100644
     bool use_stencil_export;
  
 diff --git a/src/vulkan/runtime/vk_meta_blit_resolve.c b/src/vulkan/runtime/vk_meta_blit_resolve.c
-index 474412f..189941f 100644
+index 474412f9..189941f2 100644
 --- a/src/vulkan/runtime/vk_meta_blit_resolve.c
 +++ b/src/vulkan/runtime/vk_meta_blit_resolve.c
 @@ -546,6 +546,27 @@ do_blit(struct vk_command_buffer *cmd,
