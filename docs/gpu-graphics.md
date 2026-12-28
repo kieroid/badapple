@@ -113,6 +113,6 @@ The scene's `+0x14` counts the 128K blocks a TA used: 14 B a point, 32 B a
 tiny triangle, about 0.6 B per 32x32 tile covered, plus 20-27 B per tile each
 draw touches. Mesa estimates per render (4 B per vertex output plus 8, plus
 24 B per tile in the viewport and scissor, `agx_g11_heap_cost`) and splits
-draws bigger than 3 MB. GL no longer ends the render early: the aquarium at
-30000 fish went from 6 to 20 fps. Honeykrisp still ends the render past 6 MB
+draws bigger than 3 MB. GL leaves the rest to partial renders: the aquarium at
+30000 fish runs at 20 fps, 6 when it ended the render early. Honeykrisp still ends the render past 6 MB
 (`hk_g11_heap_reserve`).

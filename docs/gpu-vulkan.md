@@ -41,15 +41,20 @@
 | coherent memory | plain loads and stores stay in the core's cache: no barrier makes them visible to another core, no load or store cache bit helps, and the big barriers G13 uses end the thread. Atomics are coherent, so coherent 32 and 64-bit buffer accesses (out of bounds loads skip the atomic, which would write the read-only zero page) and coherent R32 integer image accesses become atomics (`g11_coherent_atomics`, `g11_coherent_image_atomic`). Other image formats stay plain. SPIR-V texel availability (`devicecoherent`) leaves its barrier before the store and after the load, where `nir_lower_memory_model` drops it, so the G11 pass runs first and reads those barriers. Every 10th `message_passing` case: 81 pass, no fails (35 failed before) |
 | varying index | `st_vary` with a register index clears bit 22, for separately compiled vertex shaders |
 
-dEQP-VK, every 200th mustpass case (16112, 2026-12-04): 4289 pass, 15 fail,
-11397 not supported, 40 internal errors (ASTC and EAC blits), 5 resource
-errors, no hangs or GPU wedges. Fails: 12 `descriptorset_random` and 2
-`mutable_descriptor`, all more than 16 textures, and a multiview timestamp
-since fixed (an empty layer outside the view mask was dropped with its
-timestamp). Before this run, clip planes were fixed and the kernel started
-writing timestamps; it ignored them, so every query lost the device. A
-resource error (a missing amber file) aborts the dEQP process, so the cases
-after one were rerun alone.
+Results, 2026-12-28, with partial renders:
+
+| suite | pass | fail | not supported |
+|---|---|---|---|
+| dEQP-GLES2 | 17051 | 0 | 111 |
+| dEQP-GLES3 | 44516 | 51 | 177 |
+| dEQP-VK, every 200th mustpass case | 4333 | 14 | 11363 |
+
+No hangs or GPU wedges. The GLES3 fails are 50 `texture.units.all_units`
+cases and one `textureprojgradoffset` case, the VK fails 12
+`descriptorset_random` and 2 `mutable_descriptor`. All but the
+`textureprojgradoffset` one need more than 16 texture states (see
+[gpu-graphics.md](gpu-graphics.md)). A resource error (a missing amber
+file) aborts the dEQP process, so the cases after one are rerun alone.
 Every 20th multisampling case (2795): 311 pass, no fails. Vulkan 1.3; 1.4
 needs subgroups.
 
@@ -69,8 +74,9 @@ kill fix, and GLES3 texture functions pass 1678 of 1679. Older bugs it found:
 All 9872 `texture.swizzle` cases: 2056 pass, the rest not supported. Every
 10th `sparse_resources` case (1940): 186 pass, no fails.
 
-GLES dEQP needs `EGL_PLATFORM=surfaceless`: Mesa is built with X11 too, so
-EGL tries X11 first and fails without a display.
+GLES dEQP needs `EGL_PLATFORM=surfaceless` and `--deqp-gl-context-type=egl`,
+and dies without an X display, so run a private `Xwayland :5`. Xwayland
+aborts now and then mid-run, so run the case list in pieces and restart it.
 
 Missing: sample shading, 8x and 16x samples, geometry,
 tessellation and transform feedback (they hang the TA), dual source blending,

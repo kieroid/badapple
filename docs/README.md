@@ -74,7 +74,7 @@ XS Max unless it says XR.
 | Boost | :x: |
 | PCIe, wifi, Bluetooth | :white_check_mark: |
 | GPU compute, OpenCL through Rusticl | :white_check_mark: |
-| GPU GLES 3.0 (dEQP-GLES3 44523 pass), kmscube, glmark2, weston, phosh, Plasma Mobile | :white_check_mark: |
+| GPU GLES 3.0 (dEQP-GLES3 44516 pass), kmscube, glmark2, weston, phosh, Plasma Mobile | :white_check_mark: |
 | GPU Vulkan through Honeykrisp, vkcube under weston | :white_check_mark: |
 | GPU tilebuffer, Vulkan MSAA and descriptor indexing | :x: |
 | Audio: SIO, MCA, stereo earpiece and bottom speaker, volume, mic | :white_check_mark: |
@@ -93,8 +93,8 @@ XS Max unless it says XR.
 3. The first USB attach fails; the gadget retries.
 4. Touch has no force sensor.
 5. GPU render targets live in memory (tilebuffer stores unknown), so blending
-   and framebuffer reads start new passes. Vulkan has constant descriptor
-   indices only and no MSAA.
+   and framebuffer reads start new passes, and a draw gets 14 textures, not
+   16. Vulkan has constant descriptor indices only and no MSAA.
 6. Stereo puts left on the earpiece and right on the bottom speaker. The mic
    gain is +30 dB in PulseAudio, as iOS does it in software. See
    [audio.md](audio.md).
