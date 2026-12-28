@@ -94,8 +94,9 @@ starts at 1023 and resends the level whenever the display turns on.
 ## Notch
 
 The panel has corner radius 117 and a notch from x 308 to 934, 90 high.
-Plasma Mobile reads a device preset named after the DT compatible,
-`apple,d331p.conf` in `plasma-mobile-device-presets` (tools/pmos/overlay): a
+Plasma Mobile reads a device preset named after the DT compatible
+(`plasma-mobile-device-presets` in tools/pmos/overlay, see
+[devices.md](devices.md)): a
 132 px (44 pt) status bar and 15 px side padding. It has no notch gap, so
 the battery percentage is off and the icons stay right of the notch.
 

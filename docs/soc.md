@@ -4,12 +4,12 @@
 
 ```sh
 ipsw extract --pattern 'DeviceTree.*' -o work <ipsw>
-ipsw img4 im4p extract -o build/adt-d331p.bin \
-    work/*/Firmware/all_flash/DeviceTree.d331pap.im4p
+ipsw img4 im4p extract -o build/adt.bin \
+    work/*/Firmware/all_flash/DeviceTree.<board>ap.im4p
 cd build/m1n1/proxyclient
 ../../venv/bin/python -c '
 from m1n1.adt import load_adt
-adt = load_adt(open("../../adt-d331p.bin", "rb").read())
+adt = load_adt(open("../../adt.bin", "rb").read())
 for c in adt["/arm-io/usb-complex"]:
     print(c._path, [hex(c.get_reg(i)[0]) for i in range(len(c.reg))])'
 ```

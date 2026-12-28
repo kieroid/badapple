@@ -40,8 +40,8 @@ driver). It mixes two Bosch generations:
 | data | 0xf7 pressure, 0xfa temperature, 24-bit little endian like the BMP380 |
 
 The AOP firmware also writes 0xf2 = 1, 0xf1 = 1, 0xf0 = 0 and 0xef = 7; the
-readings are right without them. On the XR the barometer is on the AOP SPI
-bus instead.
+readings are right without them. Some boards put it on the AOP SPI bus
+([devices.md](devices.md)).
 
 ### Compass
 

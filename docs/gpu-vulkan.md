@@ -86,7 +86,7 @@ texture reads per shader.
 ## Running
 
 `make rootfs` cross-builds Mesa and `tools/cl-test.c`; `tools/pmos/build.sh`
-puts both into pmOS. On the phone:
+puts both into Nura. On the phone:
 
 ```sh
 RUSTICL_ENABLE=asahi cl-test

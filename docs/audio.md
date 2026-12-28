@@ -91,10 +91,10 @@ The bottom microphone (imic, AIN1) goes through high performance ADC1
 (0x140002, 0x140005) is the low power SP ADCs' (`hawking-adc` 5, 6). iOS
 amplifies in software, so Linux does too.
 
-Speech at 30 cm is about -67 dBFS. The pmOS overlay sets the PulseAudio
+Speech at 30 cm is about -67 dBFS. The Nura overlay sets the PulseAudio
 source to +30 dB (`default.pa.d/badapple-mic.pa`): speech near -33 dBFS,
 peaks at -6. PulseAudio probes fallback mappings one direction at a time,
-so `d331p.conf` (picked by udev) names both and adds a "Speakers and mic"
+so the board's profile (`d331p.conf`, picked by udev) names both and adds a "Speakers and mic"
 profile.
 
 SIO takes one channel config per boot: once PulseAudio opens capture as S16,
@@ -142,20 +142,20 @@ Not working. The Taptic Engine is `arc`: EEPROM (serial) at 0x50 on AP
 `i2c0`, amp a third CS35L27 at I2C 0x43 (`SPUApp` `spkamp-config_arc`,
 laid out like `btmspk` at 0x40). The AOP firmware runs the amp, click
 waveforms included, and the codec's CLP (`HapticsFirmware` 2.19.0) drives the
-actuator, apparently over PDM (`actuator-pdm-routing`). The XR's resonance
-(`ModuleF0`) is 131 Hz.
+actuator, apparently over PDM (`actuator-pdm-routing`). iOS reports the resonance
+(`ModuleF0`) as 131 Hz.
 
-On a jailbroken XR (iOS 15.1, reads through a `kcall` kernel load gadget),
-a vibration writes the codec over SPI, puts audio on AOP pins 36 to 39 and
+Under jailbroken iOS 15.1 (reads through a `kcall` kernel load gadget), a
+vibration writes the codec over SPI, puts audio on AOP pins 36 to 39 and
 raises AOP pin 40.
 
-The XS Max blocker is power. With `i2c0` on, neither 0x50 nor 0x43 answers
+The blocker is power. With `i2c0` on, neither 0x50 nor 0x43 answers
 on any bus. AOP pins 40 and 47 (board table index 7, raised by the AOP
 haptics code) and AP pin 112 change nothing. The `arc` amp has no reset pin,
 and no SMC or PMU function in the ADT mentions haptics. Not an SMC switch
-either: on the XR (`AppleSMC` opened with
+either: under iOS (`AppleSMC` opened with
 `com.apple.private.applesmc.user-access` plus `AppleSMCClient` in the
 `iokit-user-client-class` exception), only currents and temperatures among
-681 keys change during a vibration. Against Linux on the XS Max only `AOPs`
+681 keys change during a vibration. Against Linux only `AOPs`
 (0x31 on iOS, 0 here) looks related, and the SMC refuses writes to `AOPe`.
 Something running with the AOP, or iOS at boot, powers it.

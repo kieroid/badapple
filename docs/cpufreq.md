@@ -52,7 +52,7 @@ Two zones, `pcpu-thermal` and `ecpu-thermal`: passive at 85 C, critical at
 
 EAS kept KWin and plasmashell on the E cores (capacity 330 of 1024) while P
 idled at 744 MHz, and the UI stuttered. `CONFIG_UCLAMP_TASK_GROUP` and the
-pmOS overlay's `badapple-uiboost.service` clamp `user.slice` cgroups to at
+Nura overlay's `badapple-uiboost.service` clamp `user.slice` cgroups to at
 least 40%, which moves them to P: the overview animation takes half the CPU
 time, idle power unchanged.
 

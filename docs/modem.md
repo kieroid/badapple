@@ -1,9 +1,9 @@
 # Modem
 
 The baseband is an Intel XMM7560 (Apple calls it ICE18) on PCIe port 3,
-8086:7560, Gen2 x1. Work so far was done on an iPhone XR (N841AP,
-`BOARD=n841`), which has the same wiring as the XS Max. The modem boots to
-its run stage from Linux, then its firmware crashes about 90 ms later.
+8086:7560, Gen2 x1. Tested on one board so far ([devices.md](devices.md));
+the wiring is shared. The modem boots to its run stage from Linux, then its
+firmware crashes about 90 ms later.
 
 ## Sideband
 
@@ -18,7 +18,7 @@ All from `/baseband` and `pci-bridge3` in the ADT.
 | CLKREQ# | AP GPIO 102 | muxed by iBoot |
 | reset_det | AP GPIO 209 | modem to host |
 
-`t8020-n841.dts` hogs sw_sdn and bb_rst high, so the link comes up at boot.
+The board DT hogs sw_sdn and bb_rst high, so the link comes up at boot.
 BAR0 is 4K and BAR2 256 bytes. Never read the BARs through `/dev/mem`: one
 nGnRnE read of BAR2 hung the SoC. Let iosm map them.
 
@@ -41,7 +41,8 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
    answers `5e a5`.
 8. Packets `{u32 type, u32 len, payload}` from here. Start (1) from the
    modem, StartAck (2) `{2, 0x10, hwcfg, 0, 0, 0}` with
-   hwcfg = product | hardware config << 30, 0x80000054 on the XR.
+   hwcfg = product | hardware config << 30, per board
+   ([devices.md](devices.md)).
 9. Readfile (3) `{offset, length, name_len, name}`. ELFs go out raw. NVM files
    and `bbcfg.bin` go out as `{u32 1, u32 size}` + data. Without the header
    Done says 0x119. Missing files (calib.nvm, prov.der, bbpac.der, also

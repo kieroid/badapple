@@ -26,7 +26,7 @@ fills in MAC addresses, antenna SKU and calibration.
   `NO_WRITE` as no read. That killed the firmware on its first transmit.
 - The sysfs firmware fallback is off, or the missing `regulatory.db` stalls
   boot for 60 s.
-- pmOS connects with NetworkManager. The plain ramdisk needs `iw`,
+- Nura connects with NetworkManager. The plain ramdisk needs `iw`,
   `wpa_supplicant` and a `udhcpc` script brought in.
 - `CONFIG_BRCMDBG` with `brcmfmac.debug=0x108000` puts the firmware console in
   dmesg.

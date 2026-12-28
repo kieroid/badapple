@@ -4,6 +4,16 @@
 (recovery) and takes Apple's recovery protocol. iBSS and iBEC are the same
 binary; iBSS stays in the chain since it brings up DRAM and the display.
 
+```text
+SecureROM, pwned by usbliter8
+  -> patched iBSS
+  -> device tree, empty trustcache, coprocessor firmware
+  -> m1n1, in place of a restore kernelcache
+  -> Linux, 16K pages
+```
+
+With the jig, a small m1n1 loads the newest `.bin` from the NVMe instead.
+
 ## Image4 patch
 
 `tools/iboot-image4-patch.py` finds `image4_validate_property_callback`
