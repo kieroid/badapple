@@ -33,24 +33,22 @@ the coprocessor. Clearing bits 10 and 12 of 0x23b0a0000 makes the rails
 follow the GPU DVFS table at 0x23b070000. `m1n1-0012` does this.
 
 Nothing throttles for heat. The driver pins the firmware's thermal and PPM
-limits: a low limit duty-cycles the GPU, 0 parks every job. 1098 MHz gets
-hot, so the top pstate defaults to 4 (740 MHz). `agx.max_pstate=6` lifts it.
+limits (a low limit duty-cycles the GPU, 0 parks every job). 1098 MHz gets
+hot, so the top pstate defaults to 4 (740 MHz); `agx.max_pstate=6` lifts it.
 
-The firmware scales the clock with utilization (FUN_000123d8, hwdata A 0x788
-to 0x830), from pstate 1 when idle up to the top. The driver fills the
-controller from the ADT's `gpu-perf-*` values, with a 75% target instead of
-the ADT's 95%, which ramped too late for Plasma. hwdata A +0x820 is a demand
-override, not a limit: the driver used to set it, which held the GPU at the
-top pstate when idle. Idle draw fell by about 160 mW.
+The firmware scales the clock with load (FUN_000123d8, hwdata A 0x788 to
+0x830), pstate 1 to the top. The driver fills the controller from the ADT's
+`gpu-perf-*`, with a 75% target, not the ADT's 95% (ramped too late for
+Plasma). hwdata A +0x820 is a demand override, not a limit: setting it held
+the top pstate at idle. Leaving it alone saved about 160 mW idle.
 
-The firmware can also power the GPU off when idle: RegionC +0x34 = 1, with
-an idle timer in ms at +0xb390. With 2 ms, as on M1, it cycled power between
-frames, Plasma crawled and the draw did not drop, so it stays off.
+Idle power-off is RegionC +0x34 = 1, timer in ms at +0xb390. At M1's 2 ms
+it cycled between frames, Plasma crawled and the draw did not drop, so it
+stays off.
 
-All four cores take work: an OpenCL kernel's time steps up every 4 work
-groups. FMA throughput at 740 MHz is 239 GFLOPS with 8 chains per loop and
-310 with 32, 82% of the peak if each core has 64 FMA lanes. On pmOS, Rusticl needs
-`RUSTICL_ENABLE=asahi`.
+All four cores take work (a kernel's time steps up every 4 work groups). FMA
+at 740 MHz: 239 GFLOPS with 8 chains per loop, 310 with 32, 82% of peak if
+each core has 64 FMA lanes. Rusticl needs `RUSTICL_ENABLE=asahi`.
 
 ## Init block
 
@@ -173,11 +171,10 @@ endpoint 0x21. The firmware cannot reset, so a timed out job wedges the GPU
 until reboot; the driver then prints the fault status. Unbinds wait until the
 VM is idle.
 
-A render queues its 3D job with the TA job, behind a barrier on the TA stamp
-that the firmware resolves itself (glmark2 152 to 289 at 740 MHz). Render
-stamps count up by 0x100: bits 14:8 are the job's slot in the event table,
-which must come in order. The barrier is type 0, which links the jobs in the
-firmware's job graph. FinalizeTA writes the TA stamp under the graph's lock,
-or a barrier can link a job already released and wait forever, and each
-render takes the next of four command sets, since the graph keeps pointers
-to earlier jobs.
+A render queues its 3D job right behind the TA job, on a barrier the
+firmware resolves itself (glmark2 152 to 289 at 740 MHz). Render stamps
+step by 0x100: bits 14:8 are the job's event table slot, used in order. The
+barrier is type 0, a link in the firmware's job graph. FinalizeTA writes the
+TA stamp under the graph's lock, or a barrier can link a released job and
+wait forever. Renders rotate through four command sets, since the graph
+keeps pointers to earlier jobs.

@@ -64,12 +64,11 @@ under `bb/` on port 8003, then run `go.sh` on the phone.
 ## Runtime crash
 
 About 90 ms after the run stage the modem writes 0x8BADF00D, then
-0xBADC0DED, and the link drops about 1.3 s later. iosm's `auto_open=1` opens
-every pipe at RUN like Apple's kext does, including the trace pipe. The trace
-ends in the CDMA stack: hundreds of `ps_cdma/cp/rlp/rlpe/list.c, line 197`,
-then `sprintf_s: Runtime violation` and `ps_cdma/cp/ps/psw/pswconv.c, line
-1152`. Earlier it also says `[SEC] Device is virgin` and `CsiSecGetIMEI
-failed`.
+0xBADC0DED; the link drops 1.3 s later. iosm's `auto_open=1` opens every pipe
+at RUN like Apple's kext, trace included. The trace ends in the CDMA stack:
+hundreds of `ps_cdma/cp/rlp/rlpe/list.c, line 197`, then `sprintf_s: Runtime
+violation` and `ps_cdma/cp/ps/psw/pswconv.c, line 1152`, after
+`[SEC] Device is virgin` and `CsiSecGetIMEI failed`.
 
 Not the cause: open or closed pipes, iosm's sleep and feature set messages
 (skipped in a test build), the StartAck hardware config.

@@ -77,12 +77,10 @@ registers follow the AOP firmware (ALSCT721.cpp).
 | 0x89 | 0x23 on, 0 off |
 | 0x8a | status (bit 1 new data, bit 2 saturated), then six u16 LE channels |
 
-Reading 0x8a clears the sample, so the driver keeps the last valid one. Raw
-counts only: iOS turns them into lux with a 220-byte calibration per phone
-that is not in the ADT. Which channel sees which colour is not known yet:
-channels 0 and 5 always read about the same, and channel 4 reads highest.
-With the defaults, a bright lamp close to the phone saturates channels 1, 3
-and 4 at 65535.
+Reading 0x8a clears the sample; the driver keeps the last valid one. Raw
+counts only: iOS's lux conversion uses a 220-byte per-phone calibration not
+in the ADT. Channel colours unknown: 0 and 5 read about the same, 4 highest.
+A close bright lamp saturates 1, 3 and 4 at the defaults.
 
 ### Proximity
 
@@ -203,10 +201,9 @@ The firmware lists RTKit endpoints 0x20 to 0x33, one per service. iOS's
 | 0x85 | AOP | one on every endpoint after the buffers are set up |
 | 0xc3 | AOP | protocol version mismatch |
 
-Answering the hello and the buffer requests is enough for the firmware to
-start its services. It logs `AOP IS READY`, starts audio and voice trigger,
-and tries the Taptic Engine's amp (`amp_arc`), whose ID read fails as it does
-from Linux. Nothing reads the rings yet.
+Answering the hello and buffer requests starts its services: it logs
+`AOP IS READY`, starts audio and voice trigger, and tries the Taptic amp
+(`amp_arc`), whose ID read fails as from Linux. Nothing reads the rings yet.
 
 `AppleSPU` also fills patchbay keys from ADT properties and boot-args, for
 example `pARC` from `pmu-arc-reset` and `pxen` from `enable-doppler`. The XS

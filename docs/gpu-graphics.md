@@ -51,11 +51,10 @@ blitter uses `imgwblk`, so blits and mipmap generation draw instead.
 
 Single-sampled U8NORM, I16 and F16 targets also get a tilebuffer copy, up to
 16 bytes a pixel, and blends read it with `ld_tile` as Apple's do. The copy
-costs a tile store per fragment (10% on glmark2's plain scenes), so a batch
-starts without it and turns it on, in a new batch, at the first draw that
-reads its targets. A batch with only fast clears turns it on in place: GTK
-clears then blends, and Nautilus scrolling went from about 5 extra renders a
-frame to under 1. Vulkan does the same with a new control stream. Layered
+costs a tile store per fragment (10% on glmark2's plain scenes), so it starts
+off and turns on in a new batch at the first draw that reads the targets, or
+in place after only fast clears (GTK clears then blends: Nautilus scrolling
+went from about 5 extra renders a frame to under 1). Vulkan does the same with a new control stream. Layered
 renders and draw clears keep the copy from the start. The background program
 reloads the copy and never writes memory back (that raced the draws). F16
 goes through the tile as I16.

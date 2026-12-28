@@ -33,9 +33,8 @@ everywhere on this SoC.
 ## First attach
 
 The host often resets twice and never assigns an address (`error -71`).
-Replugging fixes it, and so does the UDC's `soft_connect`, which also power
-cycles the PHY; toggling `DCTL_SFTDISCON` alone does not. So until the gadget
-is configured it restarts the controller every 3 s, then every 15 s after 10
-tries, without giving up, so a cable moved late still works. A bus reset
-while it is idle starts the quick tries again. Do not poll the gadget, and
-note that anything busy in m1n1 looks like broken USB.
+Replugging fixes it, as does the UDC's `soft_connect`, which also power
+cycles the PHY (`DCTL_SFTDISCON` alone does not). Until configured, the
+gadget restarts the controller every 3 s, then every 15 s after 10 tries,
+forever, so a cable moved late still works. An idle bus reset restarts the
+quick tries. Do not poll the gadget. A busy m1n1 looks like broken USB.

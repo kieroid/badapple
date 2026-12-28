@@ -50,12 +50,11 @@ Two zones, `pcpu-thermal` and `ecpu-thermal`: passive at 85 C, critical at
 
 ## Scheduling
 
-EAS keeps light tasks on the E cores (capacity 330 of 1024), so KWin and
-plasmashell ran there while the P cores idled at 744 MHz, and the UI
-stuttered. `CONFIG_UCLAMP_TASK_GROUP` and the pmOS overlay's
-`badapple-uiboost.service` clamp each `user.slice` cgroup to at least 40%,
-which puts its tasks on P. The same overview animation then takes half the CPU
-time, and idle power did not measurably change.
+EAS kept KWin and plasmashell on the E cores (capacity 330 of 1024) while P
+idled at 744 MHz, and the UI stuttered. `CONFIG_UCLAMP_TASK_GROUP` and the
+pmOS overlay's `badapple-uiboost.service` clamp `user.slice` cgroups to at
+least 40%, which moves them to P: the overview animation takes half the CPU
+time, idle power unchanged.
 
 ## Boost
 
@@ -89,24 +88,21 @@ Measured 2026-12-03 on Plasma Mobile, Wi-Fi up, before GPU DVFS took about
 | screen off, display plane disabled | 1.2 W. The driver does this now; a later A/B gave 130 to 150 mW |
 | s2idle | 0.93 W, from battery energy over 3.7 h (about 13 h on a full battery) |
 
-So the draw is SoC baseline, not software. Every PMGR domain the DT does not
-use is already off; `gfx`, the display pipe, `ans2`, the DRAM controllers
-(`mcc`, `dcs0` to `dcs3`) and `pmp` stay on. Nothing scales DRAM and the
-fabric, which iOS leaves to the PMP coprocessor; that is the likely rest.
-Wi-Fi off saved 40 to 120 mW, Bluetooth off nothing, and `gfx` switched off
-(agx not bound, PMGR target 0 with bit 28 cleared) nothing above the
-100 mW noise of `pw.sh`.
+So the draw is SoC baseline, not software. Unused PMGR domains are off;
+`gfx`, the display pipe, `ans2`, the DRAM controllers (`mcc`, `dcs0` to
+`dcs3`) and `pmp` stay on. The likely rest: nothing scales DRAM and the
+fabric, which iOS leaves to PMP. Wi-Fi off saves 40 to 120 mW; Bluetooth off
+and `gfx` off (agx unbound, PMGR target 0, bit 28 clear) nothing above
+`pw.sh`'s 100 mW noise.
 
-PMP boots from Linux with Hoolock's T8015 driver plus three A12 steps: bypass
-the 16 `dart-pmp` streams (`0x23b300100`, iBSS leaves stale tables), start
-the CPU with `0x10` at `0x23bc00044`, and answer READY on endpoint 0x20 with
-`1 << 48 | buffer`, a zeroed 0xe400-byte buffer. It replies with an
-acknowledgement and logs `PMP started`, but the draw did not change. Its
-firmware has a DRAM governor (`pm-dcs-*` thresholds), and iOS's driver sends
-no command on its own to enable it, so what turns it on is still unknown.
-Its init memory lists two DVFS domains at +0x4000, `SOC` (VMIN, VNOM, VMAX:
-606, 684, 778 mV) and `DCS` (731, 843, 962 mV). iOS limits them with PM
-command 6 (`1 << 53 | 6 << 44 | domain << 40 | min << 16 | (2 - max)`, from
-`_setDVFSStates`), but this firmware's endpoint loop ignores type 2 messages:
-pinning both low or high got no reply and no change in draw. Nothing is kept
-in the tree.
+PMP boots with Hoolock's T8015 driver plus three A12 steps: bypass the 16
+`dart-pmp` streams (`0x23b300100`, iBSS leaves stale tables), start the CPU
+with `0x10` at `0x23bc00044`, answer READY on endpoint 0x20 with
+`1 << 48 | buffer` (zeroed, 0xe400 bytes). It logs `PMP started`; the draw
+does not change. Its firmware has a DRAM governor (`pm-dcs-*` thresholds)
+that iOS's driver never enables explicitly, so the trigger is unknown. Init
+memory +0x4000 lists DVFS domains `SOC` (VMIN, VNOM, VMAX 606, 684, 778 mV)
+and `DCS` (731, 843, 962 mV). iOS limits them with PM command 6
+(`1 << 53 | 6 << 44 | domain << 40 | min << 16 | (2 - max)`,
+`_setDVFSStates`), but this firmware ignores type 2 messages: no reply, no
+change. Not in the tree.
