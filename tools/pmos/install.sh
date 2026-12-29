@@ -10,6 +10,9 @@ set -o pipefail
 # The ramdisk clock starts in 1979, and m1n1 boots the newest .bin by date.
 date -s "@${NOW:?run with NOW=\$(date +%s) from the host}" >/dev/null
 H=http://172.16.42.2:8003/build/pmos
+# the partition the chainload kernelcache looks for, from the Makefile
+BOOT_PART=$(wget -q -O - ${H%/build/pmos}/Makefile | sed -n 's/^BOOT_PART := //p')
+: "${BOOT_PART:?no BOOT_PART in the served Makefile}"
 D=/tmp/dt
 mkdir -p $D && wget -q -O - $H/disktools.tar | tar x -C $D
 mkdir -p $D/dev $D/proc $D/sys
@@ -20,8 +23,7 @@ if [ ! -e /dev/nvme0n1p2 ]; then
 	sleep 2
 	chroot $D mkfs.vfat -F 32 -n BOOT /dev/nvme0n1p1
 fi
-# the Makefile's BOOT_PART, which the chainload kernelcache looks for
-chroot $D sfdisk -q --part-uuid /dev/nvme0n1 1 65f10032-02c6-4a7b-8623-373969fc66c4
+chroot $D sfdisk -q --part-uuid /dev/nvme0n1 1 $BOOT_PART
 chroot $D mkfs.ext4 -q -F -L pmOS /dev/nvme0n1p2
 mkdir -p /mnt/r && mount /dev/nvme0n1p2 /mnt/r
 wget -q -O - $H/rootfs.tar | tar x -C /mnt/r

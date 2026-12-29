@@ -36,7 +36,8 @@ INITRAMFS := build/initramfs.gz
 
 KBUILD := LLVM=1 ARCH=arm64
 
-IBOOT       := build/iboot
+# Per phone, since the images in it are: build/iboot-n841 for the XR.
+IBOOT       := build/iboot$(if $(filter-out d331p,$(BOARD)),-$(BOARD))
 MACHO       := $(IBOOT)/m1n1-linux.macho
 KERNELCACHE := $(IBOOT)/kernelcache.img4
 MONITOR     := $(M1N1_SRC)/build/monitor-stub.macho
@@ -67,7 +68,7 @@ need = @test -n "$(1)" || { echo "set $(2)"; exit 1; }
 FORCE:
 
 doctor:
-	@./tools/doctor.sh
+	@IBOOT=$(IBOOT) ./tools/doctor.sh
 
 check: $(DTB)
 
@@ -77,11 +78,21 @@ $(DTB): $(DTS) dts/t8020.dtsi dts/t8020-pmgr.dtsi
 	dtc -I dts -O dtb -o $@ $(PP)
 	@echo "built $@"
 
+# The commits patches/ was made on. Bump them together with the patches.
+M1N1_REV  := 4d21bc190c9221bbf0985b8e0826634c7427d0d6
+LINUX_REV := 5655bf06d620ca87dbd1b1e98fb1f19bc7cf15f7
+DOCS_REV  := 23ebe1fbc375599221553a7e1815e5de182a6b42
+
+# $(call fetch,DIR,REPO,REV): one commit, no history
+fetch = test -d $(1) || { git init -q $(1) && \
+	git -C $(1) fetch -q --depth 1 https://github.com/HoolockLinux/$(2).git $(3) && \
+	git -C $(1) checkout -q FETCH_HEAD; }
+
 deps:
 	mkdir -p build
-	test -d $(M1N1_SRC) || git clone --depth 1 https://github.com/HoolockLinux/m1n1.git $(M1N1_SRC)
-	test -d $(KDIR) || git clone --depth 1 https://github.com/HoolockLinux/linux.git $(KDIR)
-	test -d build/hoolock-docs || git clone --depth 1 https://github.com/HoolockLinux/docs.git build/hoolock-docs
+	$(call fetch,$(M1N1_SRC),m1n1,$(M1N1_REV))
+	$(call fetch,$(KDIR),linux,$(LINUX_REV))
+	$(call fetch,build/hoolock-docs,docs,$(DOCS_REV))
 	test -d build/venv || python3 -m venv --system-site-packages build/venv
 	build/venv/bin/pip install -q construct pyusb
 	$(MAKE) patch
@@ -93,8 +104,8 @@ patch:
 	@set -e; \
 	for p in $(PATCHES); do \
 	    case $$p in \
-	    *linux-*) d=$(KDIR);; \
-	    *mesa-*) d=$(MESA_SRC); test -d $$d || continue;; \
+	    */linux/*) d=$(KDIR);; \
+	    */mesa/*) d=$(MESA_SRC); test -d $$d || continue;; \
 	    *) d=$(M1N1_SRC);; \
 	    esac; \
 	    if git -C $$d apply --reverse --check $$p 2>/dev/null; then \
@@ -236,7 +247,15 @@ $(IBOOT)/kernelcache-m1n1.img4: $(M1N1) FORCE | $(IBOOT)
 FW_CPIOS = $(wildcard $(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio)
 BOOT_INITRAMFS = $(IBOOT)/initramfs-fw.gz
 
-$(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init
+# Hoolock's ramdisk is a nightly whose builds expire, so it cannot be pinned.
+# Check instead that its init_functions.sh still has what our /init calls.
+INIT_FUNCS := mount_proc_sys_dev setup_log setup_usb_network start_unudhcpd \
+	setup_mdev setup_usb_configfs_udc debug_shell
+
+$(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init | $(IBOOT)
+	@gzip -dc $(INITRAMFS) | cpio -i --quiet --to-stdout init_functions.sh > $@.funcs
+	@for f in $(INIT_FUNCS); do grep -q "^$$f()" $@.funcs || \
+	    { echo "$(INITRAMFS) has no $$f(), tools/initramfs/init needs it"; rm $@.funcs; exit 1; }; done; rm $@.funcs
 	{ gzip -dc $(INITRAMFS); cat $(FW_CPIOS); \
 	  cd tools/initramfs && echo init | cpio -o -H newc -R 0:0 2>/dev/null; } | gzip -9 > $@
 
@@ -265,7 +284,7 @@ $(IBOOT)/kernelcache-chainload.img4: $(M1N1) FORCE | $(IBOOT)
 
 # iboot-boot.sh checks for the one-time images itself.
 boot: $(KERNELCACHE)
-	./tools/iboot-boot.sh $(KERNELCACHE)
+	IBOOT=$(IBOOT) ./tools/iboot-boot.sh $(KERNELCACHE)
 
 # Mesa's build-time compilers for the host, pinned to the commit
 # patches/mesa/*.patch was made on. Needs clang, LLVM's SPIR-V translator and

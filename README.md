@@ -35,7 +35,8 @@ This runs Linux from RAM and leaves the phone as it was.
    ```
 
 3. Pull the firmware out of the IPSW. You only do this once per phone model.
-   On an XR add `BOARD=n841`.
+   On an XR add `BOARD=n841` to this and every later `make`; its files go in
+   `build/iboot-n841`.
 
    ```sh
    make images IPSW=/path/to/unpacked/ipsw IPSW_FILE=/path/to/file.ipsw
@@ -69,8 +70,10 @@ This runs Linux from RAM and leaves the phone as it was.
 > [!WARNING]
 > This wipes `nvme0n1p2`. If that partition doesn't exist yet, for example
 > because iOS is still installed, it repartitions the whole NVMe and iOS is
-> gone. To get iOS back later you restore the phone in DFU, and Apple only
-> lets you install the newest signed version.
+> gone, and with it the modem's factory calibration, so the modem stops
+> working. To get iOS back later you restore the phone in DFU, and Apple only
+> lets you install the newest signed version. The restore brings the
+> calibration back too.
 
 1. Build Mesa and the Nura root filesystem. `PMOS_PASSWORD` becomes the
    password for `user` on the phone.

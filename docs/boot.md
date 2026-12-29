@@ -40,8 +40,8 @@ A manifest is still needed. From A11 on it is tied to the ECID, so no
 
 `bootx` wants a Mach-O and silently rejects a raw image. Uploading in DFU
 breaks the exploit's handler, so `tools/iboot-boot.sh` checks the mode before
-each send. It sends `gfx.img4`, `sio.img4` and `aop.img4` from `build/iboot`
-when they exist.
+each send. It sends `gfx.img4`, `sio.img4` and `aop.img4` from the phone's
+`build/iboot` folder when they exist.
 
 ## Coprocessor firmware
 

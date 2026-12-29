@@ -6,6 +6,7 @@
 # what to run next. Changes nothing. Exits 1 when a required tool is missing.
 
 fail=0
+IBOOT=${IBOOT:-build/iboot}
 ok()   { printf '  ok       %s\n' "$1"; }
 miss() { printf '  missing  %s: %s\n' "$1" "$2"; }
 
@@ -38,12 +39,12 @@ file build/m1n1 "make deps"
 file build/linux "make deps"
 file build/hoolock-docs "make deps"
 file build/venv "make deps"
-file build/iboot/iBSS.patched.raw "make images IPSW=... IPSW_FILE=..."
-file build/iboot/devicetree.img4 "make images IPSW=..."
-file build/iboot/bcmfw.cpio "make images IPSW_FILE=..."
-file build/iboot/apticket.im4m "make ticket TICKET_IPSW=..., for GPU and audio"
-file build/iboot/gfx.img4 "make images, after make ticket"
-file build/iboot/sio.img4 "make images, after make ticket"
+file $IBOOT/iBSS.patched.raw "make images IPSW=... IPSW_FILE=..."
+file $IBOOT/devicetree.img4 "make images IPSW=..."
+file $IBOOT/bcmfw.cpio "make images IPSW_FILE=..."
+file $IBOOT/apticket.im4m "make ticket TICKET_IPSW=..., for GPU and audio"
+file $IBOOT/gfx.img4 "make images, after make ticket"
+file $IBOOT/sio.img4 "make images, after make ticket"
 file build/alpine/rootfs/usr/bin/cl-test "make rootfs, for Nura"
 
 echo "phone"
