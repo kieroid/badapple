@@ -62,7 +62,7 @@ completes. A store's register offset is scaled by the element size.
 
 ## Mesa state
 
-`patches/mesa-0001-asahi-g11.patch` points Mesa's Asahi compiler and Gallium
+`patches/mesa/mesa-0001-asahi-g11.patch` points Mesa's Asahi compiler and Gallium
 driver at G11: OpenCL through Rusticl, GLES through EGL. `AGX_G11` is in
 `genxml/agx_g11.h`.
 

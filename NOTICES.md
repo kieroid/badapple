@@ -21,7 +21,7 @@ Nothing third party is vendored here. `make deps` clones the trees below into
 - `tools/mtfw.py`, `tools/bcmfw.py`. Apple's firmware is converted or renamed
   at build time and never leaves `build/`.
 
-`patches/linux-0026-cpuidle-apple.patch` carries Asahi Linux's
+`patches/linux/linux-0026-cpuidle-apple.patch` carries Asahi Linux's
 `drivers/cpuidle/cpuidle-apple.c` (AsahiLinux/linux, GPL-2.0 OR MIT) with
 the A12 added.
 

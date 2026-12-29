@@ -4,8 +4,8 @@ Mainline Linux on Apple A12 (T8020) phones. It boots from DFU after the
 usbliter8 exploit, and can run [Nura](https://nura.eco) (formerly
 postmarketOS) with Plasma Mobile off the internal NVMe.
 
-See [devices](docs/devices.md) for which phones work and how well, and
-[docs](docs/README.md) for the hardware notes.
+| [**Device status**](docs/devices.md) | [**Docs**](docs/README.md) |
+|:---:|:---:|
 
 > [!WARNING]
 > Written with help from an LLM, including the reverse engineering of Apple
@@ -121,5 +121,5 @@ backup copy, give it an older one.
 
 ## License
 
-`GPL-2.0+ OR MIT`, see [LICENSE](LICENSE). `patches/linux-*` are GPL-2.0,
-`patches/m1n1-*` MIT. Dependencies are in [NOTICES.md](NOTICES.md).
+`GPL-2.0+ OR MIT`, see [LICENSE](LICENSE). `patches/linux` is GPL-2.0,
+`patches/m1n1` MIT. Dependencies are in [NOTICES.md](NOTICES.md).

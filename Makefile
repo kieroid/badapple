@@ -48,7 +48,8 @@ IM4M := build/hoolock-docs/binaries/im4m/0x8015.im4m
 IPSW     ?=
 IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.$(BOARD)*.im4p))
 ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.$(BOARD)ap*.im4p))
-MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/*_Multitouch.im4p))
+# One IPSW can carry several boards' touch firmware: D331p_, N841_ and so on.
+MTFW_IM4P = $(if $(IPSW),$(firstword $(shell find $(IPSW)/Firmware -maxdepth 1 -iname '$(BOARD)_Multitouch.im4p')))
 GFX_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/agx/armfw_g11p.im4p))
 SIO_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/SmartIOFirmware*.im4p $(IPSW)/Firmware/*/SmartIOFirmware*.im4p))
 AOP_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/AOP/aopfw-iphone11aop.im4p))
@@ -86,8 +87,8 @@ deps:
 	$(MAKE) patch
 
 # An applied patch reverses cleanly and is skipped; a conflict stops the build.
-PATCHES ?= $(CURDIR)/patches/m1n1-*.patch $(CURDIR)/patches/linux-*.patch \
-	   $(CURDIR)/patches/mesa-*.patch
+PATCHES ?= $(CURDIR)/patches/m1n1/*.patch $(CURDIR)/patches/linux/*.patch \
+	   $(CURDIR)/patches/mesa/*.patch
 patch:
 	@set -e; \
 	for p in $(PATCHES); do \
@@ -267,18 +268,18 @@ boot: $(KERNELCACHE)
 	./tools/iboot-boot.sh $(KERNELCACHE)
 
 # Mesa's build-time compilers for the host, pinned to the commit
-# patches/mesa-*.patch was made on. Needs clang, LLVM's SPIR-V translator and
+# patches/mesa/*.patch was made on. Needs clang, LLVM's SPIR-V translator and
 # libclc; LLVM_DIR points at them.
 MESA_SRC ?= build/mesa
 MESA_REV := 34cfe73afd5c981b9531d27b9d7cb5333b7e03f5
 LLVM_DIR ?= $(shell llvm-config --prefix)
 MESA_BIN := $(MESA_SRC)/build/src
 
-$(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa-*.patch)
+$(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa/*.patch)
 	test -d $(MESA_SRC) || { git init -q $(MESA_SRC) && \
 	    git -C $(MESA_SRC) fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git $(MESA_REV) && \
 	    git -C $(MESA_SRC) checkout -q FETCH_HEAD; }
-	$(MAKE) patch PATCHES='$(wildcard $(CURDIR)/patches/mesa-*.patch)'
+	$(MAKE) patch PATCHES='$(wildcard $(CURDIR)/patches/mesa/*.patch)'
 	test -f $(MESA_SRC)/build/build.ninja || PATH=$(LLVM_DIR)/bin:$$PATH \
 	    PKG_CONFIG_PATH=$(LLVM_DIR)/lib64/pkgconfig meson setup $(MESA_SRC)/build $(MESA_SRC) \
 	    -Dgallium-drivers= -Dvulkan-drivers= -Dplatforms= -Dglx=disabled -Degl=disabled \
