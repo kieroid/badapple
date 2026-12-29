@@ -17,11 +17,12 @@ mount -t ext4 /dev/nvme0n1 /mnt
 What it needed:
 
 1. Write `AQA`, `ASQ` and `ACQ` before starting the coprocessor. iBoot leaves
-   its admin queue programmed.
+   its own admin queue programmed.
 2. Keep `ps_pcie_ref`, `ps_apcie`, `ps_apcie_gp` and `ps_apcie_st` on.
-3. NVMMU without a linear SQ: `has_lsq_nvmmu` split into two flags.
+3. The NVMMU has no linear SQ, so `has_lsq_nvmmu` became two flags.
 4. Set Features before Create IO CQ.
 5. The NVMMU indexes by ring slot, not tag. Invalidation uses the tag.
 
-Interrupts come in descending pairs (365, 364, 367, 366): not empty, empty.
-NVMe is 371. ANS keeps old crash logs across resets, so check the time.
+Interrupts come in descending pairs (365, 364, 367, 366): not empty, then
+empty. NVMe is 371. ANS keeps old crash logs across resets, so check the
+time.

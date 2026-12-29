@@ -31,8 +31,8 @@ BOARDS = {
     "n841": ("C-4357__s-B1", "yodak", "brcmfmac4357-pcie", b"BCM4357B1 Olympic Yoda-K_US USI"),
 }
 
-if len(sys.argv) not in (3, 4):
-    sys.exit("usage: bcmfw.py <ios root> <output dir> [board]")
+if len(sys.argv) not in (3, 4) or len(sys.argv) == 4 and sys.argv[3] not in BOARDS:
+    sys.exit(f"usage: bcmfw.py <ios root> <output dir> [{'|'.join(BOARDS)}]")
 CHIPDIR, ISLAND, WIFI, HAS_BT = BOARDS[sys.argv[3] if len(sys.argv) == 4 else "d331p"]
 WLAN = "System/Library/DriverExtensions/com.apple.DriverKit-AppleBCMWLAN.dext/Firmware/" + CHIPDIR
 BT = "usr/share/firmware/bluetooth"

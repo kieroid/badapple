@@ -1,19 +1,14 @@
 #!/bin/bash
-# Boot the blob through Apple's own recovery chain.
+# Boot through Apple's recovery chain, with m1n1 where the restore
+# kernelcache goes. iBSS has DRAM, the ADT and the display up by then, and
+# m1n1 gets real BootArgs.
 #
-# iBoot is asked to restore a device, and m1n1 is handed to it where the
-# restore kernelcache would go. That keeps iBSS in the picture, so DRAM, the
-# ADT and the display are all already up, and m1n1 gets a real BootArgs.
+# The order and component types come from HoolockLinux's remoteboot.sh. A12
+# manifests are tied to the ECID, but any IM4M parses once
+# tools/iboot-image4-patch.py stops iBoot checking its contents.
 #
-# Order and component types come from HoolockLinux's remoteboot.sh. The
-# manifests are not theirs: there is no generic IM4M for an A12, because from
-# A11 on the manifest is tied to the device's own ECID. Any IM4M gets the
-# parser far enough once tools/iboot-image4-patch.py has stopped iBoot from
-# checking what is inside one.
-#
-# The phone has to be in pwned DFU (usbliter8) before this runs.
-# Sending anything to it while it is still in DFU corrupts the exploit's
-# request handler, so each step checks the mode it expects first.
+# The phone must be in pwned DFU (usbliter8). Sending anything while it's
+# still in DFU breaks the exploit's handler, so each step checks the mode.
 set -u
 cd "$(dirname "$0")/.."
 
@@ -43,9 +38,8 @@ send() {
 	}
 }
 
-# iBoot answers a bad component by logging and carrying on, and a component it
-# accepts but cannot use by falling over, so the mode afterwards is the only
-# reliable signal that something went wrong before bootx.
+# iBoot logs a bad component and carries on, or falls over on one it can't
+# use, so the mode afterwards is the only sign something went wrong.
 cmd() {
 	echo "  cmd $1"
 	timeout 30 irecovery -c "$1" >/dev/null 2>&1
@@ -59,12 +53,16 @@ cmd() {
 	echo "    mode: '${m:-gone}'"
 }
 
-for f in "$IBSS" "$RDTR" "$RTSC" "$KRNL"; do
+for f in "$IBSS" "$RDTR" "$RTSC"; do
 	[ -f "$f" ] || {
-		echo "missing $f, see README.md"
+		echo "missing $f: run make images (with BOARD=n841 on an XR)"
 		exit 1
 	}
 done
+[ -f "$KRNL" ] || {
+	echo "missing $KRNL: run make kernelcache, or make boot to build and send it"
+	exit 1
+}
 
 if ! wait_mode DFU 5; then
 	echo "not in DFU, mode is '$(mode)'. Put it back in DFU and run usbliter8."
@@ -90,7 +88,7 @@ cmd devicetree
 send "$RTSC"
 cmd firmware
 # Optional coprocessor firmware, see "make ticket". Without it nothing changes.
-for f in "$IBOOT"/gfx.img4 "$IBOOT"/sio.img4 "$IBOOT"/aop.img4; do
+for f in "$IBOOT"/gfx.img4 "$IBOOT"/sio.img4; do
 	[ -f "$f" ] || continue
 	send "$f"
 	cmd firmware

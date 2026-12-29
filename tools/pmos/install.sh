@@ -3,10 +3,13 @@
 # served on the host:
 #   python3 -m http.server 8003 --bind 172.16.42.2
 #   tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | NOW=$(date +%s) sh"
-# Puts a fresh ext4 with rootfs.tar on nvme0n1p2, and boot.bin on p1. Partitions the disk first
-# if p2 is missing: GPT, p1 512MB FAT32 for boot.bin, p2 the rest.
+# Puts a fresh ext4 with rootfs.tar on nvme0n1p2 and boot.bin on p1. If p2 is
+# missing it partitions the disk first: GPT, p1 512MB FAT32, p2 the rest.
 set -e
 set -o pipefail
+# build.sh packs the XS Max's firmware and the boot.bin from build/iboot
+tr '\0' '\n' < /proc/device-tree/compatible | grep -qx apple,d331p ||
+	{ echo "Nura installs on the XS Max only for now"; exit 1; }
 # The ramdisk clock starts in 1979, and m1n1 boots the newest .bin by date.
 date -s "@${NOW:?run with NOW=\$(date +%s) from the host}" >/dev/null
 H=http://172.16.42.2:8003/build/pmos

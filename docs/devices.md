@@ -16,8 +16,8 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 - :white_check_mark: works
 - :x: does not work yet
 - :heavy_minus_sign: not in that board's device tree yet
-- untested: the shared device tree should cover it, nobody has tried
-- other text: how far it got
+- untested: the shared device tree should cover it, but nobody has tried
+- anything else: how far it got
 
 | Feature | XS Max | XR |
 |---|---|---|
@@ -38,31 +38,28 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 
 ## Board differences
 
-Where the XR differs from the XS Max:
+How the XR differs from the XS Max:
 
-- Display: an LCD with no panel driver. The pipe scans out as on the XS Max
-  without `disp0_hilo`, which iBoot leaves off. Brightness and blanking go
-  through the DWI backlight, see docs/display.md.
-- Wifi: a BCM4357 on the yodak island. With `BOARD=n841` the build picks its
-  firmware.
-- Touch: powered by the Chestnut display PMU (register 0x05 bit 4 only) and
-  the SMC switches `rBK3` and `gP00`. It has the older bootloader, see
-  docs/touch.md.
-- Bluetooth: on UART1, not PCIe, at 1.5 Mbaud (iOS uses 3). It loads the USI
-  patchram, the module our XR has. A Murata XR loads the same file, whose
-  config block may not suit its radio (untested).
-- GPU: the same G11P with the same firmware. It needs a ticket for this
-  phone, as audio does.
-- Audio: wired as on the XS Max. Needs a ticket for this phone, see
-  docs/audio.md.
-- Sensors: the barometer sits on the AOP SPI bus instead of I2C, chip select
-  AOP GPIO 16 next to the IMU's 14.
-- Modem: wants 0x80000054 as the StartAck hardware config, the XS Max
-  0x80000051. On the XS Max the sw_sdn hog alone leaves the link down: after
-  boot, pulse AP GPIO 7 low for 200 ms (0x23c100000 + 7 * 4, 0x72603 to
-  0x72602 and back), then `echo 1 > /sys/bus/pci/rescan`. Our XS Max lost
-  its factory calibration with iOS, so its modem only runs in restore mode
+- Display: an LCD, so no panel driver. The pipe works as on the XS Max, but
+  iBoot leaves `disp0_hilo` off. Brightness and screen off use the DWI
+  backlight (docs/display.md).
+- Wifi: a BCM4357 on the yodak island. `BOARD=n841` picks its firmware.
+- Touch: powered by the Chestnut display PMU (only register 0x05 bit 4) and
+  the SMC switches `rBK3` and `gP00`. Older bootloader (docs/touch.md).
+- Bluetooth: on UART1 instead of PCIe, at 1.5 Mbaud (iOS uses 3). We load the
+  USI patchram, the module in our XR. A Murata XR loads the same file, whose
+  config block may not suit its radio. Untested.
+- GPU: same G11P and firmware. Needs a ticket for this phone, like audio.
+- Audio: wired as on the XS Max. Needs a ticket for this phone
+  (docs/audio.md).
+- Sensors: the barometer is on the AOP SPI bus, chip select AOP GPIO 16 next
+  to the IMU's 14.
+- Modem: StartAck hardware config 0x80000054, the XS Max uses 0x80000051. On
+  the XS Max the sw_sdn hog alone leaves the link down. After boot, pulse AP
+  GPIO 7 low for 200 ms (0x23c100000 + 7 * 4, 0x72603 to 0x72602 and back),
+  then `echo 1 > /sys/bus/pci/rescan`. Our XS Max lost its factory
+  calibration with iOS, so its modem only runs in restore mode
   (docs/modem.md).
 
-A few files are named after the XS Max board: the Plasma preset
+Two files are still named after the XS Max: the Plasma preset
 `apple,d331p.conf` and the PulseAudio profile `d331p.conf`.

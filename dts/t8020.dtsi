@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
- * Apple T8020 "A12" SoC
+ * Apple T8020 "A12" SoC, also called H11
  *
- * Other names: H11
- *
- * Every address and interrupt number here was read out of the DeviceTree
- * shipped in the iPhone11,2 IPSW (see docs/soc.md), not
- * guessed from T8015.
- * The arm-io ranges property maps child 0x0 to parent 0x200000000, so a
- * peripheral offset of 0x35200000 is absolute address 0x235200000.
- *
- * This is a bring-up subset: enough for a console, a shell and the pieces
- * being worked on, nothing more.
+ * Addresses and interrupts come from the iPhone11,2 IPSW's DeviceTree (see
+ * docs/soc.md). The arm-io ranges map child 0x0 to 0x200000000, so offset
+ * 0x35200000 is 0x235200000.
  *
  * Copyright (c) 2026, kiki <kieran@lavato.net>
  */
@@ -34,9 +27,8 @@
 	};
 
 	/*
-	 * The NCOs' reference. 900 MHz is T8103's; nothing in the ADT or the
-	 * iOS kexts gives T8020's. A wrong value shifts the pitch and the
-	 * rate the DMA drains at, which is how to check it.
+	 * The NCOs' reference. 900 MHz is T8103's, nothing gives T8020's. A wrong
+	 * value shifts the pitch and the DMA drain rate, so that's how to check it.
 	 */
 	nco_clkref: clock-ref-nco {
 		compatible = "fixed-clock";
@@ -46,10 +38,9 @@
 	};
 
 	/*
-	 * The SPI blocks' input clock. The ADT gives it as clock-ids 362,
-	 * which does not resolve to anything in the pmgr clock list, so this
-	 * is M1's rate for the same block at the same address. If the real
-	 * clock is slower the bus just runs slower than asked, never faster.
+	 * The SPI input clock. The ADT's clock-ids 362 doesn't resolve, so this is
+	 * M1's rate for the same block. If the real clock is slower, the bus only
+	 * runs slower than asked.
 	 */
 	clk_spi: clock-spi {
 		compatible = "fixed-clock";
@@ -89,20 +80,14 @@
 		};
 
 		/*
-		 * These must equal MPIDR_EL1 & 0xFFFFFF, which is what m1n1's
-		 * dt_set_cpus matches against, and get it wrong and m1n1 refuses
-		 * to boot at all ("FDT: DT CPU 0 MPIDR mismatch: 0x10000 != 0x0").
-		 * The ADT's reg is not that value. It reports 0 to 3 for the
-		 * E cores and 256 and 257 for the P cores, while the hardware
-		 * reads 0x0 to 0x3 and 0x10100 and 0x10101: the P cluster
-		 * carries Aff2 as well as Aff1, the same scheme as M1. Read with
-		 * the m1n1 proxy and from m1n1's own handoff log.
+		 * reg must equal MPIDR_EL1 & 0xffffff or m1n1 refuses to boot ("FDT: DT
+		 * CPU 0 MPIDR mismatch"). The ADT says 0 to 3 and 256, 257, but the P cores
+		 * carry Aff2 too, so they're 0x10100 and 0x10101, as on M1.
 		 *
-		 * capacity-dmips-mhz and dynamic-power-coefficient are measured
-		 * on the phone: per MHz a Tempest does about half a Vortex's
-		 * work (Python loop 0.37, gzip 0.65), and one busy core draws
-		 * about 250 (E) and 550 (P) uW/MHz/V^2 over idle, from the SMC's
-		 * input and battery rails.
+		 * capacity-dmips-mhz and dynamic-power-coefficient were measured on the
+		 * phone. Per MHz a Tempest does about half a Vortex's work (Python 0.37,
+		 * gzip 0.65). A busy core draws about 250 (E) and 550 (P) uW/MHz/V^2 over
+		 * idle, from the SMC's input and battery rails.
 		 */
 		cpu_e0: cpu@0 {
 			compatible = "apple,tempest";
@@ -205,17 +190,16 @@
 	};
 
 	/*
-	 * Frequencies are what iBoot fills into voltage-states1-sram (E) and
-	 * voltage-states5-sram (P) in the live DeviceTree. The IPSW copies are
-	 * zeroed. opp-level is the pstate, latencies are A11's.
+	 * Frequencies are what iBoot writes into voltage-states1-sram (E) and
+	 * voltage-states5-sram (P) in the live ADT. The IPSW's are zeroed.
+	 * opp-level is the pstate, latencies are A11's.
 	 *
-	 * opp-microvolt is the code in each pstate row (cluster + 0x50000), 3.125
-	 * mV steps over 375 mV. With dynamic-power-coefficient and
-	 * capacity-dmips-mhz it gives the scheduler an energy model.
+	 * opp-microvolt is the code in each pstate row (cluster + 0x50000), 3.125 mV
+	 * steps over 375 mV. Together with the power coefficient it gives the
+	 * scheduler an energy model.
 	 *
-	 * Pstate 1, 528 MHz on E and 504 MHz on P, is left out: a switch to it
-	 * reaches it but leaves BUSY set in the cluster's CMD for good. P
-	 * pstates 7 and 8, 2436 and 2496 MHz, are boost and left out too.
+	 * Pstate 1 (528/504 MHz) is left out because switching to it leaves BUSY
+	 * stuck. P pstates 7 and 8 (2436 and 2496 MHz) are boost, also left out.
 	 */
 	tempest_opp: opp-table-0 {
 		compatible = "operating-points-v2";
@@ -280,24 +264,19 @@
 	};
 
 	/*
-	 * Nothing else throttles the CPUs. Under full load the P cluster went
-	 * from 69 to 82 C in 24 s. The sensors have no interrupt, so the zones
-	 * poll. Channel 0 of each CPU block is the cluster sensor.
+	 * Nothing else throttles the CPUs. Under full load P went from 69 to 82 C
+	 * in 24 s. The sensors have no interrupt, so the zones poll. Channel 0 of
+	 * each CPU block is the cluster sensor.
 	 *
-	 * The die sensor answers within a poll: one step down from 2376 MHz
-	 * drops it by about 10 C. With a small hysteresis step_wise lets go on
-	 * the next poll and P runs at full speed most of the time, so the
-	 * hysteresis is wider than that swing.
+	 * One step down from 2376 MHz drops the die about 10 C within a poll, so the
+	 * hysteresis is wider than that, or step_wise lets go right away.
 	 *
-	 * The default governor is power_allocator. In 300 s with all six cores
-	 * busy, step_wise peaked at 98 C, 7 C short of critical. power_allocator
-	 * held P at 1704 MHz, the die under 85 C and the battery 5x cooler, for
-	 * 17% less P throughput. The kernel derives its gains from
-	 * sustainable-power over (85 C - switch-on). Its own gains made P swing
-	 * between 744 and 2376 MHz, so switch-on sits at 25 C to cut them to a
-	 * quarter. Below about 76 C the budget is above what the cores draw.
-	 * sustainable-power is in energy model units: 1200 is about P at
-	 * 1704 MHz.
+	 * power_allocator is the default. In 300 s with all six cores busy,
+	 * step_wise peaked at 98 C. power_allocator held P at 1704 MHz and the die
+	 * under 85 C, with a 5x cooler battery and 17% less P throughput. Its gains
+	 * come from sustainable-power over (85 C - switch-on). The kernel's own
+	 * made P swing from 744 to 2376 MHz, so switch-on is 25 C to cut them to a
+	 * quarter. sustainable-power 1200 is about P at 1704 MHz.
 	 */
 	thermal-zones {
 		pcpu-thermal {
@@ -383,10 +362,9 @@
 		ranges;
 
 		/*
-		 * The cluster DVFS blocks. The first reg reaches the pstate
-		 * table 0x50000 up, whose rows carry each pstate's voltage.
-		 * The second is the cluster's rail in the PMGR voltage block,
-		 * which m1n1 hands to software.
+		 * Cluster DVFS. The first reg reaches the pstate table 0x50000 up, which
+		 * holds each pstate's voltage. The second is the cluster's rail in the PMGR
+		 * voltage block.
 		 */
 		cpufreq_e: performance-controller@210e20000 {
 			compatible = "apple,t8020-cluster-cpufreq",
@@ -433,39 +411,21 @@
 		};
 
 		/*
-		 * USB device mode. This is what gives an interactive shell:
-		 * the initramfs brings up a CDC-ACM gadget, which shows up as
-		 * /dev/ttyACM0 on the host. Without it the framebuffer console
-		 * can print but you have nothing to type on.
+		 * USB device mode, for the shell. The initramfs brings up a gadget with
+		 * telnet and a serial port.
 		 *
-		 * DMA is where this fell over, and dart_usb below is why. The
-		 * ADT says it outright: /arm-io/usb-complex/usb-device has an
-		 * iommu-parent pointing at /arm-io/dart-usb/mapper-usbdev,
-		 * stream 0. There is no bypass to leave that DART in. Bypassed,
-		 * the controller takes an AHB error on every DMA, which reaches
-		 * the host as "device descriptor read/64, error -110", and
-		 * m1n1's own gadget fails the same way on the same boot.
-		 *
-		 * The dma-ranges that used to be here, mapping DMA address 0 to
-		 * the start of DRAM the way T8015 does, is gone with it. That
-		 * translation is the DART's job now, and a dma-ranges offset on
-		 * an IOMMU translated device only confuses the DMA layer.
+		 * It sits behind dart_usb stream 0 (the ADT's iommu-parent). Left in bypass
+		 * every DMA takes an AHB error and the host says "device descriptor
+		 * read/64, error -110". So no dma-ranges here, the DART translates.
 		 */
 		/*
-		 * Stream 0 is the device controller, 1 is EHCI and 2 is OHCI,
-		 * from the mapper nodes under /arm-io/dart-usb in the ADT.
+		 * Stream 0 is the device controller, 1 EHCI, 2 OHCI.
 		 *
-		 * No power-domains. The gate the ADT names, clock-gates 0xb1,
-		 * is not one of the power domains in t8020-pmgr.dtsi, so there
-		 * is nothing to point at and nothing that can switch it off
-		 * either. m1n1 powers it with pmgr_adt_power_enable() and
-		 * leaves it on, which is what the ADT asks for.
+		 * No power-domains. The ADT's clock-gates 0xb1 isn't a domain in
+		 * t8020-pmgr.dtsi. m1n1 powers it and leaves it on.
 		 *
-		 * apple,t8103-dart is the compatible the driver binds: it has
-		 * no entry for this SoC, and a T8020 DART is the same hardware,
-		 * 32 bit in and 36 bit out, which is exactly what is needed
-		 * here. dwc2 is a 32 bit master, so every address it emits fits
-		 * the input side, and the DART puts it anywhere in DRAM.
+		 * The driver has no T8020 entry, but this is the same DART as T8103 (32 bit
+		 * in, 36 bit out), which suits dwc2's 32 bit DMA.
 		 */
 		dart_usb: iommu@239900000 {
 			compatible = "apple,t8020-dart", "apple,t8103-dart";
@@ -476,20 +436,17 @@
 		};
 
 		/*
-		 * PCIe. m1n1 powers it and applies the tunables iBoot leaves in
-		 * the live ADT, as on T8103, whose register layout this shares.
-		 * Port 2 is the BCM4377 wifi and Bluetooth, port 3 the baseband.
-		 * The ADT's 64 bit window overlaps its 32 bit one, so it is cut
-		 * short here.
+		 * PCIe, with the T8103 register layout. m1n1 powers it and applies the
+		 * tunables from the live ADT. Port 2 is the BCM4377, port 3 the baseband.
+		 * The ADT's 64 bit window overlaps the 32 bit one, so it's cut short.
 		 */
 		pcie0: pcie@610000000 {
 			compatible = "apple,t8020-pcie", "apple,pcie";
 			device_type = "pci";
 
 			/*
-			 * Only port 2 is in use. Its PHY glue sits at rc + 0x88000
-			 * + 0x4000 * port, one slot past where the driver assumes
-			 * for T8103, so it is given here.
+			 * Port n's PHY glue is at rc + 0x88000 + 0x4000 * n, one slot past where
+			 * the driver expects it on T8103.
 			 */
 			reg = <0x6 0x10000000 0x0 0x1000000>,
 			      <0x6 0x00000000 0x0 0x80000>,
@@ -544,9 +501,9 @@
 			};
 
 			/*
-			 * The baseband, an Intel XMM7560 (pci-bridge3/baseband-pcie in
-			 * the ADT). Off by default: powering it means its boot ROM
-			 * waits for a host loader. CLKREQ#, pin 102, is muxed by iBoot.
+			 * The XMM7560 baseband (pci-bridge3/baseband-pcie). Off by default, since
+			 * once powered its boot ROM waits for a host loader. iBoot muxes CLKREQ#,
+			 * pin 102.
 			 */
 			port03: pci@3,0 {
 				device_type = "pci";
@@ -594,13 +551,9 @@
 			#size-cells = <2>;
 
 			/*
-			 * of_mmio_is_nonposted() only looks at the node and its
-			 * immediate parent, so the one on the soc node does not
-			 * reach anything a bus further down. Without it here the
-			 * PHY and dwc2 are mapped with ioremap() instead of
-			 * ioremap_np(), and dwc2 then answers every read while
-			 * dropping every write. Upstream repeats this property
-			 * on the same bus for every A series SoC.
+			 * of_mmio_is_nonposted() only checks the node and its parent, so the soc
+			 * node's property doesn't reach this far. Without it dwc2 gets ioremap()
+			 * and loses every write. Upstream repeats it here on every A series SoC.
 			 */
 			nonposted-mmio;
 			ranges;
@@ -634,42 +587,20 @@
 		};
 
 		/*
-		 * NVMe, which on this SoC means the ANS2 coprocessor rather
-		 * than a PCIe controller. Every number here comes from
-		 * /arm-io/ans and /arm-io/sart-ans in the IPSW DeviceTree.
+		 * NVMe, which here is the ANS2 coprocessor. From /arm-io/ans and
+		 * /arm-io/sart-ans.
 		 *
-		 * The ADT gives /arm-io/ans nine reg ranges. Two are wanted:
-		 * index 0 is the ASC wrapper and index 3 is the NVMe register
-		 * block. The wrapper carries both the mailbox, at +0x8000, and
-		 * the coprocessor control register at +0x44, which is the
-		 * arrangement T8103 uses rather than the split one T8015 has.
-		 * Confirmed on the hardware: writing bit 4 of 0x277400044 starts
-		 * ANS and it puts a message in the inbound queue.
+		 * Of the nine ADT reg ranges we want index 0, the ASC wrapper (mailbox at
+		 * +0x8000, control at +0x44 as on T8103), and index 3, the NVMe registers.
+		 * The lone range at 0x27ad20044 looks like the control register but starts
+		 * nothing ("ANS did not boot").
 		 *
-		 * The ADT also lists a lone four byte range at 0x27ad20044, which
-		 * looks like a second copy of the same control register and
-		 * accepts the write without starting anything. Pointing the node
-		 * at it instead probes cleanly and then fails with "ANS did not
-		 * boot". It is a decoy.
+		 * The ADT orders the mailbox interrupts 365, 364, 367, 366. Read as
+		 * (not-empty, empty) pairs they're ascending like every other Apple SoC.
+		 * Taken literally, no mailbox interrupt ever arrives. 371 is NVMe.
 		 *
-		 * The ADT lists five interrupts and says nvme-interrupt-idx is
-		 * 4, so 371 is NVMe and the first four belong to the mailbox.
-		 * The ADT order is 365, 364, 367, 366, which is two descending
-		 * pairs rather than the order the binding wants. Read each pair
-		 * as (not-empty, empty) and it comes out ascending, which is
-		 * also how every other Apple SoC spells it, so that is what is
-		 * used below. Taking the ADT order literally instead puts
-		 * recv-not-empty on 366 and no mailbox interrupt ever arrives.
-		 *
-		 * The mailbox is the T8015 kind, not the v4 kind, even though
-		 * the control register sits where T8103 puts it. The two
-		 * layouts put their queue control registers in different
-		 * places, 0x108 and 0x10c against 0x110 and 0x114, and on this
-		 * SoC only the first pair is live: 0x108 reads 0x00020001 with
-		 * the empty bit set, 0x110 and 0x114 read zero always. Claiming
-		 * v4 here makes the driver poll two registers that never
-		 * change, so the RTKit handshake times out and NVMe fails with
-		 * "ANS did not boot" even though the coprocessor started.
+		 * The mailbox is the T8015 kind. Only 0x108/0x10c are live, while v4's
+		 * 0x110/0x114 always read zero, so v4 times out the RTKit handshake.
 		 */
 		ans_mbox: mbox@277408000 {
 			compatible = "apple,t8020-asc-mailbox", "apple,t8015-asc-mailbox";
@@ -686,21 +617,10 @@
 		};
 
 		/*
-		 * The ADT says sart-version = 1, which neither Linux nor m1n1
-		 * has a case for: both know 0, 2 and 3 only. v0 and v2 share
-		 * their register offsets and differ only in field widths, so
-		 * the question is which one v1 resembles. The entries iBoot
-		 * leaves behind answer it: one reads config 0x2f000004, and
-		 * bit 29 is set, which does not fit v0's five bit flags field
-		 * at 28:24 but does fit v2's eight bit field at 31:24. The size
-		 * field decodes to 4 pages either way.
-		 *
-		 * v2 is also what gets furthest in practice: the coprocessor
-		 * DMAs its syslog back, so the allowed regions it adds plainly
-		 * work. Both v0 and v2 were first compared while the PCIe
-		 * reference clock was still being switched off underneath
-		 * them, so that earlier comparison proved nothing and was
-		 * redone afterwards.
+		 * The ADT says sart-version = 1, which Linux and m1n1 don't know. v0 and
+		 * v2 differ only in field widths. An entry iBoot leaves reads config
+		 * 0x2f000004, and bit 29 only fits v2's 8 bit flags at 31:24. v2 also works
+		 * in practice: ANS DMAs its syslog back.
 		 */
 		sart: iommu@27ac50000 {
 			compatible = "apple,t8020-sart";
@@ -709,17 +629,10 @@
 		};
 
 		/*
-		 * The driver has one variant for T8015, with no LSQ NVMMU and a
-		 * queue depth of 16, and one for T8103 with both. T8015 is the
-		 * one that gets furthest: the firmware boots, logs "boot mode
-		 * normal" and starts reading NAND context. Claiming T8103
-		 * instead goes back to crashing early.
-		 *
-		 * Treat that comparison as weak evidence though. The T8103 run
-		 * reported the same PC and FAR as a crash from two boots
-		 * earlier, so ANS looks like it keeps its crashlog across a
-		 * reset and RTKit replays whatever it finds. Any single boot's
-		 * crash dump may belong to a previous one.
+		 * T8015 gets furthest: the firmware boots, logs "boot mode normal" and
+		 * reads NAND context. T8103 crashes early. That's weak evidence though,
+		 * since ANS keeps its crashlog across resets and a dump may be from an
+		 * earlier boot.
 		 */
 		nvme@27acc0000 {
 			compatible = "apple,t8020-nvme-ans2";
@@ -736,21 +649,12 @@
 		};
 
 		/*
-		 * The SMC, which owns the battery, the charger, the temperature
-		 * sensors and the power button. Same RTKit over ASC mailbox
-		 * shape as ANS, and the addresses line up with T8103 exactly:
-		 * the ASC wrapper is at 0x23e400000 and the shared memory the
-		 * ADT calls region-base on /arm-io/smc/iop-smc-nub is at
-		 * 0x23fe00000, 0x50000 long.
+		 * The SMC: battery, charger, temperatures and buttons. Same RTKit setup as
+		 * ANS, at T8103's addresses. The shared memory (region-base) is at
+		 * 0x23fe00000, 0x50000 long. The ADT lists no gates.
 		 *
-		 * No power-domains. clock-gates and power-gates on the ADT node
-		 * are both empty, which is what you would expect of the thing
-		 * that runs when the rest of the SoC does not.
-		 *
-		 * apple,t8015-smc rather than the T8103 compatible, so the MFD
-		 * instantiates the A11 cell list: input, power, gpio, hwmon and
-		 * reboot, with no RTC. macsmc-power and macsmc-input need no
-		 * node of their own.
+		 * apple,t8015-smc gets the A11 cells: input, power, gpio, hwmon and reboot,
+		 * no RTC.
 		 */
 		smc: smc@23e400000 {
 			compatible = "apple,t8020-smc", "apple,t8015-smc",
@@ -779,11 +683,9 @@
 			};
 
 			/*
-			 * Reboot and poweroff. The T8015 compatible is the one
-			 * without the "phra" restart key, so a restart goes
-			 * through the watchdog below and only poweroff is the
-			 * SMC's job. The PMU cells are how the chip is told to
-			 * stay off instead of coming straight back up.
+			 * The T8015 compatible has no "phra" restart key, so restart goes through
+			 * the watchdog and the SMC only powers off. The PMU cells keep the chip
+			 * off instead of booting straight back up.
 			 */
 			smc_reboot: reboot {
 				compatible = "apple,t8015-smc-reboot";
@@ -797,10 +699,8 @@
 		};
 
 		/*
-		 * The ADT lists these as 254, 253, 256, 255, two descending
-		 * pairs, exactly as it does for ANS. Read each pair as
-		 * (not-empty, empty) and they come out ascending in the order
-		 * the binding wants.
+		 * The ADT says 254, 253, 256, 255. Read as (not-empty, empty) pairs, like
+		 * ANS.
 		 */
 		smc_mbox: mbox@23e408000 {
 			compatible = "apple,t8020-asc-mailbox",
@@ -817,9 +717,8 @@
 		};
 
 		/*
-		 * The always-on processor. aop-t8020 loads and boots its
-		 * firmware. ADT interrupts are 190, 189, 192, 191, the same
-		 * descending pairs as ANS.
+		 * The always-on processor. aop-t8020 boots its firmware. ADT interrupts
+		 * 190, 189, 192, 191, pairs like ANS.
 		 */
 		aop_mbox: mbox@24a408000 {
 			compatible = "apple,t8020-asc-mailbox",
@@ -844,8 +743,8 @@
 		};
 
 		/*
-		 * Off: the running firmware drives the AOP I2C and SPI masters
-		 * itself, which the Linux sensor drivers below use.
+		 * Off, because the firmware drives the AOP I2C and SPI masters that the
+		 * sensor drivers below use.
 		 */
 		aop: aop@24a400000 {
 			compatible = "apple,t8020-aop";
@@ -858,15 +757,12 @@
 		};
 
 		/*
-		 * The GPU's coprocessor. iBoot loads its firmware when sent one,
-		 * and only then does m1n1 enable these two, so a boot without it
-		 * is unchanged. agx-g11 boots the firmware and runs test kernels.
-		 * The sgx (RGX) and fender ranges are only handed to the
-		 * firmware, which maps them itself.
+		 * The GPU coprocessor. m1n1 enables these only when iBoot loaded the
+		 * firmware. agx-g11 boots it. The sgx (RGX) and fender ranges are only
+		 * passed to the firmware, which maps them itself.
 		 *
-		 * The ADT lists the mailbox interrupts as 348, 347, 350, 349, the
-		 * same descending pairs as ANS. ps_gfx is the one PMGR domain;
-		 * the ADT's gates 208 to 210 are virtual devices under it.
+		 * Mailbox interrupts 348, 347, 350, 349, pairs like ANS. ps_gfx is the only
+		 * PMGR domain. The ADT's gates 208 to 210 are virtual devices under it.
 		 */
 		gfx_asc_mbox: mbox@206408000 {
 			compatible = "apple,t8020-asc-mailbox",
@@ -896,14 +792,12 @@
 		};
 
 		/*
-		 * SIO, the coprocessor that does audio DMA here. iBoot loads its
-		 * firmware when it is sent one, and only then does m1n1 enable
-		 * these three nodes, so a boot without it is unchanged.
+		 * SIO, the coprocessor that does audio DMA. m1n1 enables these only when
+		 * iBoot loaded the firmware.
 		 *
-		 * Same addresses as T8112. The ADT lists the mailbox interrupts
-		 * as 430, 429, 432, 431, the same descending pairs as ANS.
-		 * Stream 0 is SIO itself, from mapper-sio. No resets: ps_sio
-		 * also feeds the I2C buses.
+		 * Same addresses as T8112. Mailbox interrupts 430, 429, 432, 431, pairs like
+		 * ANS. Stream 0 is SIO itself. No resets, since ps_sio also feeds the I2C
+		 * buses.
 		 */
 		sio_dart: iommu@235004000 {
 			compatible = "apple,t8020-dart", "apple,t8103-dart";
@@ -960,34 +854,21 @@
 		};
 
 		/*
-		 * The display pipe iBoot leaves running. Two reg entries for
-		 * one block: the window is mirrored every 0x200000 and only
-		 * the second copy takes writes, so the driver reads through
-		 * "read" and writes through "write". Reads work through
-		 * either, which is what made this confusing to find.
+		 * The display pipe iBoot leaves running. The block is mirrored every
+		 * 0x200000 and only the second copy takes writes, so there's a "read" and
+		 * a "write" range. Both stop at 0xf0000 so they don't overlap (EBUSY).
 		 *
-		 * The two entries have to stop short of each other or the
-		 * second request fails with EBUSY: the block is 0x2f0000 long
-		 * and the mirror starts 0x200000 in, so they would overlap.
-		 * Everything either view needs is in the first 0xf0000.
+		 * iBoot leaves the disp0 domains on and simpledrm holds them. The driver
+		 * takes them with active links before evicting simpledrm, or they go off.
 		 *
-		 * iBoot leaves every disp0 domain on and the framebuffer node
-		 * holds them while simpledrm runs. The driver evicts simpledrm,
-		 * so it has to hold them itself first, and with links that are
-		 * active, or they go off the moment simpledrm lets go.
-		 *
-		 * No dart-disp0 node, and that is not an omission. The ADT
-		 * points disp0 at that DART, but its TTBRs are invalid by
-		 * Apple's own test, bit 31 clear, which they could not be if
-		 * the running scanout went through it. The surface register
-		 * holds 32 bits and the framebuffer is at 0x8f7cd4000, so
-		 * something ahead of the fetch supplies bits 35:32, the same
-		 * way the USB complex remap widget does. So the driver writes
-		 * physical addresses and no IOMMU is involved.
+		 * No dart-disp0 on purpose. Its TTBRs are invalid (bit 31 clear), and the
+		 * 32 bit surface register scans out a framebuffer at 0x8f7cd4000, so
+		 * something supplies bits 35:32 like the USB remap widget. The driver
+		 * writes physical addresses.
 		 */
 		/*
-		 * The LCD phones' backlight controllers, behind DWI at
-		 * 0x23b200000; the command registers sit 0x80 in, as on T8015.
+		 * The LCD phones' backlight controllers behind DWI at 0x23b200000. The
+		 * command registers are at +0x80, as on T8015.
 		 */
 		dwi_bl: backlight@23b200080 {
 			compatible = "apple,t8020-dwi-bl", "apple,dwi-bl";
@@ -1013,16 +894,10 @@
 		};
 
 		/*
-		 * The DSI host, a Synopsys DesignWare core at the start of the
-		 * window, the same one the M1 Touch Bar uses. AppleSynopsysMIPIDSI
-		 * reads and writes the generic packet registers at 0x6c, 0x70 and
-		 * 0x74 straight off the mapped base, which is all adp-mipi
-		 * touches. iBoot has already configured the link, so this only
-		 * ever sends commands. Nothing goes out until the panel's
-		 * backlight is written.
-		 *
-		 * The input port is left out: there is no adp display pipe to
-		 * connect it to, and adp-mipi only looks up port 1.
+		 * The DSI host, a Synopsys core like the M1 Touch Bar's. adp-mipi only
+		 * uses the generic packet registers at 0x6c, 0x70 and 0x74. iBoot set up
+		 * the link, so we only send commands. No input port, since adp-mipi only
+		 * looks at port 1.
 		 */
 		dsi: dsi@230400000 {
 			compatible = "apple,t8020-display-pipe-mipi",
@@ -1044,11 +919,9 @@
 		};
 
 		/*
-		 * The AP GPIO block, gpio,t8020 in the ADT, 222 pins and seven
-		 * interrupt groups. The driver writes nothing at probe, so
-		 * pins iBoot set up stay as they are until someone asks for
-		 * one. GPIO flags are written as numbers below, 0 for active
-		 * high and 1 for active low, to avoid copying gpio.h in.
+		 * AP GPIO, 222 pins, seven interrupt groups. The driver writes nothing at
+		 * probe, so iBoot's setup stays. Flags are plain numbers (0 active high, 1
+		 * active low) to avoid copying gpio.h.
 		 */
 		pinctrl_ap: pinctrl@23c100000 {
 			compatible = "apple,t8020-pinctrl", "apple,pinctrl";
@@ -1073,9 +946,8 @@
 		};
 
 		/*
-		 * The AOP GPIO block, aop-gpio in the ADT, 52 pins. The ADT
-		 * lists only groups 4 to 6 as supported, but group 0, which
-		 * the driver uses, reaches AIC 176 all the same.
+		 * AOP GPIO, 52 pins. The ADT only lists groups 4 to 6, but group 0
+		 * reaches AIC 176 too.
 		 */
 		pinctrl_aop: pinctrl@24a820000 {
 			compatible = "apple,t8020-pinctrl", "apple,pinctrl";
@@ -1098,10 +970,7 @@
 				     <AIC_IRQ 182 IRQ_TYPE_LEVEL_HIGH>;
 		};
 
-		/*
-		 * The earpiece speaker's amp, a CS35L27 at 0x40, sits on this
-		 * bus. The pins come up muxed already, as on i2c3.
-		 */
+		/* The earpiece amp, a CS35L27 at 0x40. Pins come up muxed, as on i2c3. */
 		i2c2: i2c@235018000 {
 			compatible = "apple,t8020-i2c", "apple,i2c";
 			reg = <0x2 0x35018000 0x0 0x1000>;
@@ -1122,16 +991,13 @@
 		};
 
 		/*
-		 * The audio serial ports. The ADT puts the six clusters 0x800
-		 * apart from 0x238400000 and their DMA adapters 0x8000 apart from
-		 * 0x238300000. A port's registers sit in its cluster, so all six
-		 * are described even though only cluster 2 runs a stream. There
-		 * are five NCOs, so clusters 3 to 5, which only lend ports, reuse
-		 * the last ones.
+		 * The audio serial ports. Six clusters 0x800 apart from 0x238400000, DMA
+		 * adapters 0x8000 apart from 0x238300000. All six are here because ports
+		 * live in clusters, though only cluster 2 streams. Clusters 3 to 5 reuse
+		 * the last NCOs, since there are only five.
 		 *
-		 * SIO does the DMA. 0x30 is mca2a's TX and 0x33 mca2b's RX, which
-		 * mca.c captures through. The other cells are flags, fifo and
-		 * trigger from each channel's dma-channels entry in the ADT.
+		 * SIO does the DMA: 0x30 is mca2a TX, 0x33 mca2b RX. The other cells are
+		 * flags, fifo and trigger from the ADT's dma-channels.
 		 */
 		mca: mca@238400000 {
 			compatible = "apple,t8020-mca", "apple,mca";
@@ -1149,19 +1015,15 @@
 		};
 
 		/*
-		 * The display PMU, Acorn, sits on this bus, and the touch
-		 * controller's power comes from it. iBoot already talks to it,
-		 * so the pins are muxed and there is no pinctrl here.
+		 * The Acorn display PMU, which powers touch. iBoot already uses it, so the
+		 * pins are muxed.
 		 */
 		/*
-		 * The AOP's two I2C masters, the same PA Semi block as the AP's. The
-		 * AOP firmware puts a DMA front end at 0x24a844000/0x24a848000 in front
-		 * of them; with the AOP stopped, Linux drives the masters directly.
-		 * iBoot already muxes their pins. Their interrupts go to the AOP, so
-		 * the driver polls. i2cm0 carries the light and proximity sensors,
-		 * i2cm1 the compass, barometer and bottom speaker amp. Not named i2c@:
-		 * m1n1 disables every i2c@ node missing from /arm-io, and these live
-		 * under the AOP in the ADT.
+		 * The AOP's I2C masters, the same PA Semi block as the AP's. With the AOP
+		 * stopped Linux drives them directly, polled since the interrupts go to
+		 * the AOP. i2cm0 has light and proximity, i2cm1 compass, barometer and the
+		 * bottom amp. Not named i2c@, because m1n1 disables every i2c@ node that
+		 * isn't in /arm-io.
 		 */
 		aop_i2c0: aop-i2c@24a854000 {
 			compatible = "apple,t8020-i2c", "apple,i2c";
@@ -1184,11 +1046,9 @@
 		};
 
 		/*
-		 * The AOP's SPI master, the same legacy Samsung block as spi1.
-		 * The AOP firmware drives it through a sequencer at 0x24a840000;
-		 * with the AOP stopped, Linux drives it directly and polled.
-		 * iBoot muxes pins 0, 2 (MISO) and 4. Chip select for the IMU is
-		 * AOP GPIO 14, an output iBoot leaves high.
+		 * The AOP's SPI master, the same old Samsung block as spi1, polled. iBoot
+		 * muxes pins 0, 2 (MISO) and 4. The IMU's chip select is AOP GPIO 14, left
+		 * high by iBoot.
 		 */
 		aop_spi0: spi@24a850000 {
 			compatible = "apple,t8020-spi";
@@ -1214,13 +1074,9 @@
 		};
 
 		/*
-		 * The touch controller's bus. spi-1,samsung in the ADT: the
-		 * older block M1's SPI grew out of, which spi-apple drives in a
-		 * mode of its own. No "apple,spi" fallback, because the newer
-		 * block's driver code would not work on it. See docs/touch.md.
-		 * Chip select is a GPIO, as the ADT's function-spi_cs0 says.
-		 * iBoot leaves pin 67 as an output driven high, which is the
-		 * idle state the SPI core sets when it claims it.
+		 * Touch's bus, spi-1,samsung. It's the older block M1's SPI came from, so
+		 * no "apple,spi" fallback (see docs/touch.md). Chip select is GPIO 67,
+		 * which iBoot leaves high.
 		 */
 		spi1: spi@235104000 {
 			compatible = "apple,t8020-spi";
@@ -1249,16 +1105,12 @@
 		};
 
 		/*
-		 * The PMU side of the chip, reached over SPMI. The ADT node
-		 * /arm-io/spmi lists three register ranges and a wall of
-		 * interrupts; the driver only wants the first range.
+		 * SPMI to the PMU. The driver only wants the first of the ADT's three
+		 * ranges.
 		 *
-		 * The PMIC is "pmu,imola" at slave id 0xf. Its scratchpad is
-		 * the nvmem the reboot handler writes: the ADT calls the base
-		 * info-leg_scrpad and puts it at 0xa000, with the regular
-		 * scratchpad starting at 0xa028. Everything the reboot handler
-		 * touches lives in those first 0x28 bytes, at the same offsets
-		 * T8015 and T8103 use.
+		 * The PMU is "pmu,imola" at slave 0xf. The reboot nvmem lives in the first
+		 * 0x28 bytes of its scratchpad at 0xa000 (info-leg_scrpad), at the same
+		 * offsets as T8015 and T8103.
 		 */
 		spmi: spmi@23d180700 {
 			compatible = "apple,t8020-spmi", "apple,t8103-spmi";
@@ -1306,14 +1158,10 @@
 		};
 
 		/*
-		 * Die temperature sensors. The ADT has nine of them, all
-		 * tempsensor,t8020, in three blocks: /arm-io/tempsensor0 to 4
-		 * share one block in the power manager, 5 to 7 are the P
-		 * cluster, and 8 is the E cluster. One node per block, because
-		 * the sensors inside a block share a register range.
-		 *
-		 * The reg sizes cover the averaged reads as well, which sit
-		 * 0x20000 up for the PMGR block and 0x4000 up for the clusters.
+		 * Die temperature, nine sensors in three blocks: 0 to 4 in the PMGR, 5 to
+		 * 7 in the P cluster, 8 in the E cluster. One node per block. The reg
+		 * sizes include the averaged reads, 0x20000 up in the PMGR and 0x4000 up
+		 * in the clusters.
 		 */
 		tempsensor_pmgr: tempsensor@23b288000 {
 			compatible = "apple,t8020-pmgr-tempsensor";
@@ -1364,14 +1212,14 @@
 #include "t8020-pmgr.dtsi"
 
 /*
- * AOP power states, from the AOP firmware's table (id -> PMGR offset): the
- * ADT does not list them. Reading an AOP block while its state is clock
- * gated (0x244) hangs the SoC, so every AOP device needs its domain here.
+ * AOP power states, from the AOP firmware's table (id -> PMGR offset), since
+ * the ADT doesn't list them. Reading an AOP block while its state is clock
+ * gated (0x244) hangs the SoC, so every AOP device needs its domain.
  */
 &pmgr_mini {
 	/*
-	 * Id 0x31. The AOP firmware turns it on with the I2C and SPI masters;
-	 * the masters are known to work with it on, so they hang off it.
+	 * Id 0x31. The firmware turns it on with the I2C and SPI masters, so they
+	 * hang off it.
 	 */
 	ps_aop_31: power-controller@840b0 {
 		compatible = "apple,t8020-pmgr-pwrstate", "apple,pmgr-pwrstate";
@@ -1410,11 +1258,9 @@
 };
 
 /*
- * The CPU and CPU power manager domains, marked always-on as core devices the
- * same way upstream T8015 does. Without it "Disabling unused power domains"
- * tries to switch off the cluster the kernel is running on, which only
- * survives because the hardware refuses ("PS pcpu0: Failed to reach power
- * state 0x0"), and would take down any secondary m1n1 has already started.
+ * CPU and CPM domains always-on, like upstream T8015. Otherwise genpd tries
+ * to turn off the cluster we're running on, and would take down any
+ * secondary m1n1 already started.
  */
 &ps_ecpu0 {
 	apple,always-on;
@@ -1449,54 +1295,29 @@
 };
 
 /*
- * Keep the interrupt controller powered.
- *
- * Nothing in Linux ever claims this domain. The AIC driver comes up through
- * IRQCHIP_DECLARE, which runs long before the driver model exists and never
- * creates a device, so there is no consumer for genpd to count. "PM: genpd:
- * Disabling unused power domains" then switches the controller off, and from
- * that point no interrupt is delivered and any read of an AIC register hangs
- * the core with no oops and no further output. The architected timer keeps
- * running through all of it because it is a core local FIQ that does not go
- * through AIC at all, so the boot reaches a shell looking healthy.
- *
- * Upstream marks this one always-on as a core device. The annotation is
- * missing here because t8020-pmgr.dtsi is generated by "make pmgr" from the
- * iOS DeviceTree, which has no equivalent property.
+ * Keep the AIC powered. Nothing claims this domain, since the AIC comes up
+ * through IRQCHIP_DECLARE and never gets a device. genpd turns it off, and
+ * after that no interrupts arrive and AIC reads hang. The timer is a core
+ * FIQ, so the boot still reaches a shell looking fine. Upstream marks it
+ * always-on, but t8020-pmgr.dtsi is generated from the ADT.
  */
 &ps_aic {
 	apple,always-on;
 };
 
 /*
- * Keep the PCIe reference clock powered.
- *
- * NVMe lives behind ANS2, and ANS2 reaches the storage link through the APCIe
- * block at 0x600080000. Nothing in this tree claims ps_pcie_ref: it has no
- * parent domain, and the nvme node names ps_ans2 and ps_apcie_st, whose own
- * parents genpd pulls up for it. So ps_pcie_ref is left with no users and
- * genpd switches it off, exactly as it did to the interrupt controller.
- *
- * The ANS firmware then takes an SError on 0x600084000, which is inside the
- * APCIe register window, and the driver reports "ANS did not boot" with a
- * crashlog whose FAR is that address.
+ * Keep the PCIe reference clock on. ANS2 reaches the storage link through
+ * APCIe at 0x600080000, but nothing claims ps_pcie_ref, so genpd turns it
+ * off. ANS then takes an SError on 0x600084000 and "ANS did not boot".
  */
 &ps_pcie_ref {
 	apple,always-on;
 };
 
 /*
- * Keep the whole APCIe complex powered.
- *
- * The reference clock alone was not enough: the SError on 0x600084000 came
- * back intermittently, so one boot in two or three still lost the window
- * before ANS reached it. There is no apcie node in this tree, which means no
- * driver owns any of these domains. ps_apcie_st is the one the nvme node
- * names, and genpd pulls its parents ps_apcie and ps_imx up with it, but
- * ps_apcie_gp has no user at all and the whole set is at genpd's mercy for
- * ordering. Pinning all three takes the power manager out of the question;
- * iBoot has already trained the link by the time Linux starts, so nothing
- * here needs to bring the complex up, only to leave it alone.
+ * Keep all of APCIe on. The reference clock alone still lost the window
+ * one boot in two or three. No driver owns these domains, and iBoot
+ * already trained the link, so we just leave them on.
  */
 &ps_apcie {
 	apple,always-on;
@@ -1511,21 +1332,10 @@
 };
 
 /*
- * Keep the USB domains powered.
- *
- * dwc2 reads this controller fine but every write to it is dropped: GINTMSK,
- * DIEPMSK, GAHBCFG and DCTL all read back unchanged immediately after being
- * written, and GINTMSK and DIEPMSK read 0 even though the driver's own init
- * wrote them. Registers that keep their contents for reads but will not latch
- * a write are a block with no clock, which is what these domains gate.
- *
- * Nothing holds them up. drivers/usb/dwc2/platform.c uses no runtime PM at
- * all, and it calls dwc2_lowlevel_hw_disable() at the end of probe when
- * dr_mode is peripheral, so the domains are left to genpd, which powers down
- * whatever nothing has claimed.
- *
- * These overrides go here rather than in t8020-pmgr.dtsi because that file is
- * generated by "make pmgr" and edits to it do not survive.
+ * Keep the USB domains on. Without them dwc2 reads the controller fine but
+ * every write is dropped, the sign of a block with no clock. dwc2 has no
+ * runtime PM and drops its hold after probe in peripheral mode, so genpd
+ * turns them off. These go here because t8020-pmgr.dtsi is generated.
  */
 &ps_usb {
 	apple,always-on;
@@ -1540,12 +1350,10 @@
 };
 
 /*
- * Keep powered through suspend the blocks whose drivers have no suspend
- * code. genpd switches off at s2idle every domain whose devices are all
- * suspended, and a driver without PM callbacks counts as suspended, so these
- * came back reset: the GPU firmware, which cannot be restarted, was gone and
- * the next job timed out, and the display, pins, touch and serial lost their
- * setup. Nothing here is ever switched off at runtime anyway.
+ * Keep on through suspend the blocks whose drivers have no PM callbacks.
+ * genpd counts those as suspended and turns their domains off in s2idle.
+ * The GPU firmware never came back and the display, pins, touch and serial
+ * lost their setup.
  */
 &ps_gfx {
 	apple,always-on;

@@ -42,7 +42,7 @@ MACHO       := $(IBOOT)/m1n1-linux.macho
 KERNELCACHE := $(IBOOT)/kernelcache.img4
 MONITOR     := $(M1N1_SRC)/build/monitor-stub.macho
 
-# Any manifest does once iBSS is patched; A12 ones are tied to an ECID.
+# Any manifest does once iBSS is patched. A12 ones are tied to an ECID.
 IM4M := build/hoolock-docs/binaries/im4m/0x8015.im4m
 
 # For "make images". File names carry build numbers, so match on the stem.
@@ -83,29 +83,31 @@ M1N1_REV  := 4d21bc190c9221bbf0985b8e0826634c7427d0d6
 LINUX_REV := 5655bf06d620ca87dbd1b1e98fb1f19bc7cf15f7
 DOCS_REV  := 23ebe1fbc375599221553a7e1815e5de182a6b42
 
-# $(call fetch,DIR,REPO,REV): one commit, no history
-fetch = test -d $(1) || { git init -q $(1) && \
-	git -C $(1) fetch -q --depth 1 https://github.com/HoolockLinux/$(2).git $(3) && \
+# $(call fetch,DIR,URL,REV): one commit, no history. Keyed on the checked out
+# commit, so a bumped REV or a fetch that died halfway is fetched again.
+fetch = test "$$(git -C $(1) rev-parse -q --verify HEAD 2>/dev/null)" = $(3) || \
+	{ git init -q $(1) && git -C $(1) fetch -q --depth 1 $(2) $(3) && \
 	git -C $(1) checkout -q FETCH_HEAD; }
+HOOLOCK := https://github.com/HoolockLinux
 
 deps:
 	mkdir -p build
-	$(call fetch,$(M1N1_SRC),m1n1,$(M1N1_REV))
-	$(call fetch,$(KDIR),linux,$(LINUX_REV))
-	$(call fetch,build/hoolock-docs,docs,$(DOCS_REV))
+	$(call fetch,$(M1N1_SRC),$(HOOLOCK)/m1n1.git,$(M1N1_REV))
+	$(call fetch,$(KDIR),$(HOOLOCK)/linux.git,$(LINUX_REV))
+	$(call fetch,build/hoolock-docs,$(HOOLOCK)/docs.git,$(DOCS_REV))
 	test -d build/venv || python3 -m venv --system-site-packages build/venv
 	build/venv/bin/pip install -q construct pyusb
 	$(MAKE) patch
 
-# An applied patch reverses cleanly and is skipped; a conflict stops the build.
+# An applied patch reverses cleanly and is skipped. A conflict stops the build.
 PATCHES ?= $(CURDIR)/patches/m1n1/*.patch $(CURDIR)/patches/linux/*.patch \
 	   $(CURDIR)/patches/mesa/*.patch
 patch:
 	@set -e; \
 	for p in $(PATCHES); do \
 	    case $$p in \
-	    */linux/*) d=$(KDIR);; \
-	    */mesa/*) d=$(MESA_SRC); test -d $$d || continue;; \
+	    */patches/linux/*) d=$(KDIR);; \
+	    */patches/mesa/*) d=$(MESA_SRC); test -d $$d || continue;; \
 	    *) d=$(M1N1_SRC);; \
 	    esac; \
 	    if git -C $$d apply --reverse --check $$p 2>/dev/null; then \
@@ -136,17 +138,14 @@ $(IMAGE): tools/kernel.config FORCE
 	cd $(KDIR) && ./scripts/kconfig/merge_config.sh -m -O . .config $(abspath tools/kernel.config) >/dev/null
 	$(if $(KCONFIG_EXTRA),cd $(KDIR) && ./scripts/config $(KCONFIG_EXTRA))
 	$(MAKE) -C $(KDIR) $(KBUILD) olddefconfig
-	@! grep -v '^\#' tools/kernel.config | grep -vxFf $(KDIR)/.config || \
+	@! grep -E '^(CONFIG_|\# CONFIG_.* is not set)' tools/kernel.config | grep -vxFf $(KDIR)/.config || \
 	    { echo "options above are missing from the kernel"; exit 1; }
 	$(MAKE) -C $(KDIR) $(KBUILD) -j$$(nproc) Image.gz
 
 initramfs: $(INITRAMFS)
 
-$(INITRAMFS):
-	mkdir -p build
-	curl -fL -o build/initramfs.gz.zip \
-	    'https://nightly.link/HoolockLinux/HoolockRD/workflows/build/master/initramfs.gz.zip'
-	cd build && unzip -o initramfs.gz.zip && rm initramfs.gz.zip
+# From make ticket. Set before images, which reads it when the Makefile loads.
+TICKET := $(IBOOT)/apticket.im4m
 
 # One time. The trustcache is a 24-byte header with no entries.
 images: $(IBOOT)/iBSS.patched.raw $(IBOOT)/devicetree.img4 $(IBOOT)/trustcache.img4 \
@@ -197,14 +196,11 @@ $(IBOOT)/bcmfw.cpio: tools/bcmfw.py | $(IBOOT)
 	python3 tools/bcmfw.py $(IBOOT)/ios-root/*/root $(IBOOT)/bcmfw-root $(BOARD)
 	cd $(IBOOT)/bcmfw-root && find . | cpio -o -H newc > ../bcmfw.cpio
 
-# Optional. Coprocessor firmware, like the GPU's, is loaded by iBoot, and iBoot
-# only takes it with a manifest that lists it. None of the borrowed ones do, so
-# this asks Apple's TSS server for a ticket for your phone, once, with the phone
-# in DFU. TICKET_IPSW is any .ipsw Apple still signs for it, and the ticket keeps
-# working after that. ipsw's own TSS request gets refused for this phone,
-# idevicerestore's does not; -t saves the ticket and exits.
-TICKET := $(IBOOT)/apticket.im4m
-
+# Optional, for GPU and audio. iBoot only loads coprocessor firmware when the
+# manifest lists it, and the borrowed ones don't, so ask Apple's TSS for a ticket
+# for this phone once, in DFU. TICKET_IPSW is any .ipsw Apple still signs, and
+# the ticket keeps working after that. TSS refuses ipsw's request but takes
+# idevicerestore's. -t saves the ticket and exits.
 ticket: | $(IBOOT)
 	$(call need,$(TICKET_IPSW),TICKET_IPSW=<a signed .ipsw>)
 	rm -rf $(IBOOT)/tss
@@ -241,23 +237,14 @@ $(IBOOT)/kernelcache-m1n1.img4: $(M1N1) FORCE | $(IBOOT)
 	ipsw img4 create --input $(M1N1) --type rkrn --compress lzss \
 	    --extra $(MONITOR) --im4m $(IM4M) --output $@
 
-# m1n1 keeps only the last initramfs, so the firmware cpios and our /init go
-# on the end of Hoolock's, in one gzip. The kernelcache rules use FORCE so a
-# BOOTARGS change on the command line is not ignored.
+# m1n1 keeps only the last initramfs, so the phone's firmware cpios go on the
+# end of ours, in one gzip. The kernelcache rules use FORCE so a BOOTARGS
+# change on the command line is not ignored.
 FW_CPIOS = $(wildcard $(IBOOT)/mtfw.cpio $(IBOOT)/bcmfw.cpio $(IBOOT)/aopfw.cpio)
 BOOT_INITRAMFS = $(IBOOT)/initramfs-fw.gz
 
-# Hoolock's ramdisk is a nightly whose builds expire, so it cannot be pinned.
-# Check instead that its init_functions.sh still has what our /init calls.
-INIT_FUNCS := mount_proc_sys_dev setup_log setup_usb_network start_unudhcpd \
-	setup_mdev setup_usb_configfs_udc debug_shell
-
-$(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) tools/initramfs/init | $(IBOOT)
-	@gzip -dc $(INITRAMFS) | cpio -i --quiet --to-stdout init_functions.sh > $@.funcs
-	@for f in $(INIT_FUNCS); do grep -q "^$$f()" $@.funcs || \
-	    { echo "$(INITRAMFS) has no $$f(), tools/initramfs/init needs it"; rm $@.funcs; exit 1; }; done; rm $@.funcs
-	{ gzip -dc $(INITRAMFS); cat $(FW_CPIOS); \
-	  cd tools/initramfs && echo init | cpio -o -H newc -R 0:0 2>/dev/null; } | gzip -9 > $@
+$(IBOOT)/initramfs-fw.gz: $(INITRAMFS) $(FW_CPIOS) | $(IBOOT)
+	{ gzip -dc $(INITRAMFS); cat $(FW_CPIOS) /dev/null; } | gzip -9 > $@
 
 # $(call payload,M1N1 BUILD,BOOTARGS): m1n1, bootargs, DT, kernel, initramfs
 payload = { cat $(1); echo 'chosen.bootargs=$(2)'; cat $(DTB) $(IMAGE) $(BOOT_INITRAMFS); }
@@ -288,16 +275,14 @@ boot: $(KERNELCACHE)
 
 # Mesa's build-time compilers for the host, pinned to the commit
 # patches/mesa/*.patch was made on. Needs clang, LLVM's SPIR-V translator and
-# libclc; LLVM_DIR points at them.
+# libclc, and LLVM_DIR points at them.
 MESA_SRC ?= build/mesa
 MESA_REV := 34cfe73afd5c981b9531d27b9d7cb5333b7e03f5
 LLVM_DIR ?= $(shell llvm-config --prefix)
 MESA_BIN := $(MESA_SRC)/build/src
 
 $(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa/*.patch)
-	test -d $(MESA_SRC) || { git init -q $(MESA_SRC) && \
-	    git -C $(MESA_SRC) fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git $(MESA_REV) && \
-	    git -C $(MESA_SRC) checkout -q FETCH_HEAD; }
+	$(call fetch,$(MESA_SRC),https://gitlab.freedesktop.org/mesa/mesa.git,$(MESA_REV))
 	$(MAKE) patch PATCHES='$(wildcard $(CURDIR)/patches/mesa/*.patch)'
 	test -f $(MESA_SRC)/build/build.ninja || PATH=$(LLVM_DIR)/bin:$$PATH \
 	    PKG_CONFIG_PATH=$(LLVM_DIR)/lib64/pkgconfig meson setup $(MESA_SRC)/build $(MESA_SRC) \
@@ -306,11 +291,12 @@ $(MESA_SRC)/build/build.ninja: $(wildcard patches/mesa/*.patch)
 	    -Dmesa-clc=enabled -Dprecomp-compiler=enabled -Dllvm=enabled -Dbuildtype=debugoptimized
 
 # Rusticl for the phone. apk.static builds an Alpine aarch64 sysroot without
-# root to build against; Mesa installs into build/alpine/rootfs. Mesa's
+# root to build against, and Mesa installs into build/alpine/rootfs. Mesa's
 # build-time compilers come from the host build above.
 ALPINE     := build/alpine
 ALPINE_URL := https://dl-cdn.alpinelinux.org/alpine/v3.24
-APK = $(ALPINE)/sbin/apk.static --arch aarch64 --usermode --allow-untrusted --no-scripts \
+APK = $(ALPINE)/sbin/apk.static --arch aarch64 --usermode --no-scripts \
+	--keys-dir $(abspath $(ALPINE))/usr/share/apk/keys/aarch64 \
 	-X $(ALPINE_URL)/main -X $(ALPINE_URL)/community
 SYSROOT_PKGS := musl-dev gcc g++ libdrm-dev llvm22-dev clang22-dev clang22-libclang \
 	spirv-llvm-translator-dev spirv-tools-dev libclc-dev expat-dev zlib-dev zstd-dev \
@@ -329,14 +315,34 @@ HOST_PATH := PKG_CONFIG_PATH=$(abspath $(WL_DIR))/lib/pkgconfig:$(LLVM_DIR)/lib6
 
 rootfs: $(ALPINE)/rootfs/usr/bin/cl-test
 
-$(ALPINE)/sbin/apk.static:
-	mkdir -p $(ALPINE)
-	curl -fsS $(ALPINE_URL)/main/x86_64/ | grep -o 'apk-tools-static-[^"]*\.apk' | head -1 | \
-	    xargs -I{} curl -fsS -o $(ALPINE)/apk-tools-static.apk $(ALPINE_URL)/main/x86_64/{}
-	tar xzf $(ALPINE)/apk-tools-static.apk -C $(ALPINE) sbin/apk.static
+# apk.static, and the keys it checks the packages with
+alpine_get = mkdir -p $(ALPINE) && curl -fsS $(ALPINE_URL)/main/x86_64/ | \
+	grep -o '$(1)-[0-9][^"]*\.apk' | head -1 | \
+	xargs -I{} curl -fsS -o $(ALPINE)/$(1).apk $(ALPINE_URL)/main/x86_64/{} && \
+	tar xzf $(ALPINE)/$(1).apk -C $(ALPINE) $(2) 2>/dev/null
 
-$(ALPINE)/root: | $(ALPINE)/sbin/apk.static
+$(ALPINE)/sbin/apk.static:
+	$(call alpine_get,apk-tools-static,sbin/apk.static)
+
+$(ALPINE)/usr/share/apk/keys:
+	$(call alpine_get,alpine-keys,usr/share/apk/keys)
+
+$(ALPINE)/root: | $(ALPINE)/sbin/apk.static $(ALPINE)/usr/share/apk/keys
 	$(APK) --root $(abspath $@) --initdb --update-cache add $(SYSROOT_PKGS)
+
+# The ramdisk: busybox, telnetd, a DHCP server for the host, a few tools and
+# tools/initramfs/init. Built without root, so cpio sets the owners.
+RD      := build/rd
+RD_PKGS := busybox busybox-extras unudhcpd evtest libgpiod lm-sensors
+
+$(RD)/bin/busybox: | $(ALPINE)/sbin/apk.static $(ALPINE)/usr/share/apk/keys
+	rm -rf $(RD)
+	$(APK) --root $(abspath $(RD)) --initdb --update-cache add $(RD_PKGS)
+	rm -rf $(RD)/var/cache $(RD)/lib/apk $(RD)/etc/apk
+
+$(INITRAMFS): $(RD)/bin/busybox tools/initramfs/init
+	install -m755 tools/initramfs/init $(RD)/init
+	cd $(RD) && find . | cpio -o -H newc -R 0:0 --quiet | gzip -9 > $(abspath $@)
 
 $(RUSTC):
 	mkdir -p $(RUST_DIR)

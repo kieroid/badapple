@@ -55,8 +55,8 @@ cases and one `textureprojgradoffset` case, the VK fails 12
 `textureprojgradoffset` one need more than 16 texture states (see
 [gpu-graphics.md](gpu-graphics.md)). A resource error (a missing amber
 file) aborts the dEQP process, so the cases after one are rerun alone.
-Every 20th multisampling case (2795): 311 pass, no fails. Vulkan 1.3; 1.4
-needs subgroups.
+Every 20th multisampling case (2795): 311 pass, no fails. It's Vulkan 1.3,
+since 1.4 needs subgroups.
 
 Texture sweep (every 16th `texture` case, every 5th `texture_functions` and
 `texture_gather` case, robustness2 sampled images): no change from the early
@@ -85,8 +85,8 @@ texture reads per shader.
 
 ## Running
 
-`make rootfs` cross-builds Mesa and `tools/cl-test.c`; `tools/pmos/build.sh`
-puts both into Nura. On the phone:
+`make rootfs` cross-builds Mesa and `tools/cl-test.c`, and
+`tools/pmos/build.sh` puts both into Nura. On the phone:
 
 ```sh
 RUSTICL_ENABLE=asahi cl-test

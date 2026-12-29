@@ -12,8 +12,8 @@ G11P. `linux-0020` boots the firmware and registers a DRM render node.
 
 ## Firmware
 
-`Firmware/agx/armfw_g11p.im4p`, a raw RTKit image, loaded by iBoot as `gfxf`
-with the TSS ticket (`make ticket`, `make images`). iBoot adds
+`Firmware/agx/armfw_g11p.im4p` is a raw RTKit image. iBoot loads it as
+`gfxf` when the ticket allows (`make ticket`, `make images`) and adds
 `segment-ranges` to `/arm-io/gfx-asc`:
 
 | segment | address | size | firmware VA |
@@ -23,36 +23,39 @@ with the TSS ticket (`make ticket`, `make images`). iBoot adds
 
 The driver powers `ps_gfx`, sets RUN, does the RTKit handshake and starts
 endpoints 0x20 and 0x21. The ASC has no DART. Only the firmware maps the RGX
-and Fender ranges in the node. The firmware cannot restart: each proxy run
+and Fender ranges in the node. The firmware can't restart, so each proxy run
 needs a fresh DFU boot.
 
 ## Power
 
 iBSS leaves GPU rails 2 (SRAM) and 4 (core) at 0, so any RGX access wedges
-the coprocessor. Clearing bits 10 and 12 of 0x23b0a0000 makes the rails
-follow the GPU DVFS table at 0x23b070000. `m1n1-0012` does this.
+the coprocessor. `m1n1-0012` clears bits 10 and 12 of 0x23b0a0000, which
+makes the rails follow the GPU DVFS table at 0x23b070000.
 
 Nothing throttles for heat. The driver pins the firmware's thermal and PPM
-limits (a low limit duty-cycles the GPU, 0 parks every job). 1098 MHz gets
-hot, so the top pstate defaults to 4 (740 MHz); `agx.max_pstate=6` lifts it.
+limits, since a low limit duty-cycles the GPU and 0 parks every job. 1098 MHz
+gets hot, so the top pstate defaults to 4 (740 MHz). `agx.max_pstate=6`
+raises it.
 
-The firmware scales the clock with load (FUN_000123d8, hwdata A 0x788 to
-0x830), pstate 1 to the top. The driver fills the controller from the ADT's
-`gpu-perf-*`, with a 75% target, not the ADT's 95% (ramped too late for
-Plasma). hwdata A +0x820 is a demand override, not a limit: setting it held
-the top pstate at idle. Leaving it alone saved about 160 mW idle.
+The firmware scales the clock with load from pstate 1 to the top
+(FUN_000123d8, hwdata A 0x788 to 0x830). The driver fills the controller from
+the ADT's `gpu-perf-*`, but with a 75% target instead of the ADT's 95%, which
+ramped too late for Plasma. hwdata A +0x820 is a demand override, not a
+limit. Setting it held the top pstate at idle, and leaving it alone saved
+about 160 mW.
 
-Idle power-off is RegionC +0x34 = 1, timer in ms at +0xb390. At M1's 2 ms
-it cycled between frames, Plasma crawled and the draw did not drop, so it
-stays off.
+Idle power-off is RegionC +0x34 = 1, with the timer in ms at +0xb390. At M1's
+2 ms it cycled between frames, Plasma crawled and the draw didn't drop, so
+it stays off.
 
 All four cores take work (a kernel's time steps up every 4 work groups). FMA
-at 740 MHz: 239 GFLOPS with 8 chains per loop, 310 with 32, 82% of peak if
-each core has 64 FMA lanes. Rusticl needs `RUSTICL_ENABLE=asahi`.
+at 740 MHz gives 239 GFLOPS with 8 chains per loop and 310 with 32, which is
+82% of peak if each core has 64 FMA lanes. Rusticl needs
+`RUSTICL_ENABLE=asahi`.
 
 ## Init block
 
-EP 0x20, `0x81 << 48 | addr`, points at u64s:
+The init message on EP 0x20, `0x81 << 48 | addr`, points at u64s:
 
 | index | what |
 |---|---|
@@ -62,10 +65,11 @@ EP 0x20, `0x81 << 48 | addr`, points at u64s:
 | 6 to 0x12 | MMU format |
 | 0x13, 0x14 | mem-desc table, count |
 
-Mem-desc entry: `u64 va, u32 pa >> 12, u32 0, u16 16K pages, u16 flags`.
+A mem-desc entry is `u64 va, u32 pa >> 12, u32 0, u16 16K pages, u16 flags`.
 
 RegionB has 17 channels (12 run queues, device control, event, firmware log,
-KTrace, stats). Stats at 0x170 to 0x180, hwdata A and B at 0x188 and 0x1a0.
+KTrace, stats). Stats are at 0x170 to 0x180, hwdata A and B at 0x188 and
+0x1a0.
 
 | hwdata B | what |
 |---|---|
@@ -89,7 +93,7 @@ KTrace, stats). Stats at 0x170 to 0x180, hwdata A and B at 0x188 and 0x1a0.
 
 ## MMU
 
-PowerVR Rogue S7, registers 0x8ef0 above Rogue's.
+PowerVR Rogue S7, with registers 0x8ef0 above Rogue's.
 
 | RGX | what |
 |---|---|
@@ -105,11 +109,11 @@ PowerVR Rogue S7, registers 0x8ef0 above Rogue's.
 | page directory | 29:21 | u64, `pt \| 3` |
 | page table | 20:14 | u64, `page \| 1`, bit 1 read-only |
 
-User VMs use contexts 16 to 63. The low ones belong to the parameter manager:
-a job in context 1 faults with "PM client access out of range".
+User VMs use contexts 16 to 63. The low ones belong to the parameter manager,
+and a job in context 1 faults with "PM client access out of range".
 
-Fault status: VA 63:24, context 21:16, requestor 15:8 (3 is CDM), level 6:5,
-read 4, type 3:1.
+Fault status bits: VA 63:24, context 21:16, requestor 15:8 (3 is CDM), level
+6:5, read 4, type 3:1.
 
 ## Jobs
 
@@ -154,7 +158,7 @@ with head + 1.
 | name | `asahi`, so Mesa picks it up |
 | imports | dma-bufs mapped for the GPU, for scanout |
 | binds | a bind over existing mappings replaces them and splits what it cuts |
-| timestamps | the CPU's ktime in ns, written when a job starts and just before its fence signals. Mesa waits on the value, so unwritten ones lost the device |
+| timestamps | the CPU's ktime in ns, written when a job starts and just before its fence signals. Mesa waits on the value, so leaving them unwritten lost the device |
 | ignored | sampler heaps |
 | missing | helper programs, more than one render in flight |
 
@@ -165,16 +169,16 @@ firmware flushes before the next job. Each VM reserves a zeroed page for RGX
 0x14020.
 
 Each queue is an entity on a scheduler that runs one job at a time, so a
-submit's commands run in order. In-syncs gate the first command, out-syncs
-get the last one's fence. A finished job writes its stamp and sends 0x42 on
-endpoint 0x21. The firmware cannot reset, so a timed out job wedges the GPU
-until reboot; the driver then prints the fault status. Unbinds wait until the
-VM is idle.
+submit's commands run in order. In-syncs gate the first command, and
+out-syncs get the last one's fence. A finished job writes its stamp and sends
+0x42 on endpoint 0x21. The firmware can't reset, so a timed out job wedges
+the GPU until reboot, and the driver prints the fault status. Unbinds wait
+until the VM is idle.
 
-A render queues its 3D job right behind the TA job, on a barrier the
-firmware resolves itself (glmark2 152 to 289 at 740 MHz). Render stamps
-step by 0x100: bits 14:8 are the job's event table slot, used in order. The
-barrier is type 0, a link in the firmware's job graph. FinalizeTA writes the
-TA stamp under the graph's lock, or a barrier can link a released job and
-wait forever. Renders rotate through four command sets, since the graph
-keeps pointers to earlier jobs.
+A render queues its 3D job right behind the TA job, on a barrier the firmware
+resolves itself. That took glmark2 from 152 to 289 at 740 MHz. Render stamps
+step by 0x100, because bits 14:8 are the job's event table slot, used in
+order. The barrier is type 0, a link in the firmware's job graph. FinalizeTA
+has to write the TA stamp under the graph's lock, or a barrier can link a
+released job and wait forever. Renders rotate through four command sets,
+since the graph keeps pointers to earlier jobs.

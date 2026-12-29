@@ -3,12 +3,12 @@
 The baseband is an Intel XMM7560 (Apple calls it ICE18) on PCIe port 3,
 8086:7560, Gen2 x1. The wiring is shared across A12 phones. The modem boots
 from Linux and stays up when it gets the phone's own factory calibration.
-No calls or data yet: Apple's firmware turns AT off, so that needs an ARI
+No calls or data yet. Apple's firmware turns AT off, so that needs an ARI
 client.
 
 ## Sideband
 
-All from `/baseband` and `pci-bridge3` in the ADT.
+Everything here comes from `/baseband` and `pci-bridge3` in the ADT.
 
 | Signal | Pin | Note |
 |---|---|---|
@@ -20,7 +20,7 @@ All from `/baseband` and `pci-bridge3` in the ADT.
 | reset_det | AP GPIO 209 | modem to host |
 
 The board DT hogs sw_sdn and bb_rst high, so the link comes up at boot.
-BAR0 is 4K and BAR2 256 bytes. Never read the BARs through `/dev/mem`: one
+BAR0 is 4K and BAR2 256 bytes. Never read the BARs through `/dev/mem`. One
 nGnRnE read of BAR2 hung the SoC. Let iosm map them.
 
 ## Boot
@@ -35,7 +35,8 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
 2. Read u16 mode, 0x1ce is secure.
 3. MRC: `{u32 len, u16 0x20, u16 xor}` + `mrc.dat`. 12 byte reply, u32 at 8
    is 1 when the data is accepted.
-4. `{0, 0xee, 0xee}`: 76 byte personalization reply, max root packet 3072.
+4. `{0, 0xee, 0xee}` gets a 76 byte personalization reply, max root packet
+   3072.
 5. u16 length + `bbticket.der`. 1800 byte reply of hashes.
 6. u16 0x0ec1.
 7. EBL: `{0, 2, 2}` answers `00 aa`, u32 length answers `cc cc`, `ebl.bin`
@@ -47,7 +48,7 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
    ("RSTR"), the restore cookie, keeps it alive for 5 minutes, see Runtime.
 9. Readfile (3) `{offset, length, name_len, name}`. ELFs go out raw. NVM files
    and `bbcfg.bin` go out as `{u32 1, u32 size}` + data. Without the header
-   Done says 0x119. A missing file is the bare header `{1, 0}`; only
+   Done says 0x119. A missing file is the bare header `{1, 0}`. Only
    bbpac.der is missing on iOS too.
 10. Done (4) with 0x100, DoneAck (5) `{5, 0}`. Stage goes to 0x600DF00D and
     iosm creates `wwan0`, AT and MBIM ports.
@@ -62,33 +63,40 @@ They are personalized and never go in this repo:
   is bytes 0x16..0x19 of the boot ROM's hello, big endian. BbSNUM is the 12
   raw bytes at +0x0a. The nonce comes from the personalization reply (step 4)
   at +0x14, 20 bytes, but only when the unsigned `restorepsi.bin` runs as the
-  PSI. It does not change between boots.
+  PSI. It doesn't change between boots.
 - `bbticket.der`: the BasebandFirmware ticket from the same TSS answer.
 - `mrc.dat`: the modem's own DRAM training, 1024 bytes. Without it the first
   boot trains and the loader saves the result.
 - `calib.nvm` and `prov.der`: the factory calibration and provisioning. iOS
   reads them from the FDR items `bbcl` (served whole) and `bbpv` in
   `/private/var/hardware/FactoryData/System/Library/Caches/com.apple.factorydata/`,
-  named `<item>-0000005E-<SNUM>`. Wiping iOS loses them; only an iOS restore
-  fetches them again from Apple.
+  named `<item>-0000005E-<SNUM>`. Wiping iOS loses them, and only an iOS
+  restore gets them back from Apple.
 - `static.nvm` and `dynamic.nvm`: the modem's settings. iOS keeps them in its
-  baseband volume; the NVM sync below pulls them from a running modem.
+  baseband volume. The NVM sync below pulls them from a running modem.
 
 ```sh
 make kernel
 make -C build/linux LLVM=1 ARCH=arm64 -j$(nproc) modules   # iosm.ko
 ```
 
-Serve `iosm.ko`, `tools/xr-modem/*.sh`, a `bb.list` and the files it names
-under `bb/` on port 8003, then run `go.sh` on the phone.
+Put `iosm.ko` (from `build/linux/drivers/net/wwan/iosm/`),
+`tools/xr-modem/go.sh` and `bbload.sh`, a `bb.list` and the files it names
+under `bb/` in `build/modem`. Keep them under `build/`, which git ignores,
+since the `bb/` files are personal. Then, from a fresh boot:
+
+```sh
+python3 -m http.server 8003 --bind 172.16.42.2 -d build/modem &
+tools/tsh.py "wget -qO- http://172.16.42.2:8003/go.sh | sh"
+```
 
 ## Runtime
 
 Without calibration the modem crashes about 90 ms after the run stage
 (0x8BADF00D, `[SEC] Device is virgin`). The RSTR cookie hides that, but the
-link then drops 300 s after the run stage, every time; probably a restore
+link then drops 300 s after the run stage, every time. Probably a restore
 timeout. With `calib.nvm`, `prov.der`, the NVM files and cookie 0 it stays
-up, checked past 340 s on the XR.
+up (checked past 340 s on the XR).
 
 The firmware lists its channels as
 `ARI= USB2 PCIE0; AT= USIF1 USB0 PCIE2 RUE[0-1]`. There is no MBIM channel.
@@ -98,18 +106,18 @@ The firmware lists its channels as
   payload length in bits 17..31 of the first, message id in bits 6..15 of the
   second. Each TLV has a u32 header, id << 1 | length << 18.
 - `wwan0at0` takes writes and never answers. `wwan0at1` fails to open.
-- AT over ARI: `CsiIceAtExtReq` (group 0x3e, message 0x115), TLV 1 of 0xc0c
-  bytes: the command in 0xc00 bytes, then u32 length, timeout in ms and 0.
-  Every command answers `AT interface is disabled`, in restore mode and in
-  normal mode. The firmware's AT terminal is off, so data and calls need an
-  ARI client, like iOS's CommCenter.
+- AT over ARI is `CsiIceAtExtReq` (group 0x3e, message 0x115) with a 0xc0c
+  byte TLV 1: the command in 0xc00 bytes, then u32 length, timeout in ms and
+  0. Every command answers `AT interface is disabled`, in restore and normal
+  mode. The firmware's AT terminal is off, so data and calls need an ARI
+  client like iOS's CommCenter.
 
 `tools/xr-modem/atari.py` sends AT commands this way.
 
 ## NVM sync
 
 iOS saves the modem's NVM at shutdown over ARI, group 0x3e. The order
-matters: without the first message the snapshot never answers.
+matters. Without the first message the snapshot never answers.
 
 | message | what |
 |---|---|
@@ -124,7 +132,7 @@ matters: without the first message the snapshot never answers.
 
 ## Resetting the modem
 
-Do not. Loading iosm on a modem that was warm reset, removed and rescanned,
-or retrained resets the whole SoC (watchdog, seen five times). A PERST also
+Don't. Loading iosm on a modem that was warm reset, removed and rescanned,
+or retrained resets the whole SoC through the watchdog (seen five times). A PERST also
 wipes root port 3's bus numbers and windows. Start each modem attempt from a
 fresh boot.

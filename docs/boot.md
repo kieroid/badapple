@@ -1,8 +1,8 @@
 # Boot
 
-`make boot` does it all. The phone goes from `05ac:1227` (DFU) to `05ac:1281`
-(recovery) and takes Apple's recovery protocol. iBSS and iBEC are the same
-binary; iBSS stays in the chain since it brings up DRAM and the display.
+`make boot` does it all. The phone goes from DFU (`05ac:1227`) to recovery
+(`05ac:1281`), then speaks Apple's usual recovery protocol. iBSS and iBEC are
+the same binary. We keep iBSS because it brings up DRAM and the display.
 
 ```text
 SecureROM, pwned by usbliter8
@@ -12,16 +12,17 @@ SecureROM, pwned by usbliter8
   -> Linux, 16K pages
 ```
 
-To boot from the NVMe, a small m1n1 loads the newest `.bin` there instead.
+Booting from the NVMe uses a small m1n1 that loads the newest `.bin` there.
 
 ## Image4 patch
 
 `tools/iboot-image4-patch.py` finds `image4_validate_property_callback`
-(0x2bf20) from the `EKEY` literal, walks back to `pacibsp`, and writes
-`mov w0, #0; ret`. iBoot returns with `retab`, not `ret`.
+(0x2bf20) by the `EKEY` literal, walks back to `pacibsp` and writes
+`mov w0, #0; ret`. Searching forward for `ret` doesn't work, since iBoot
+returns with `retab`.
 
-A manifest is still needed. From A11 on it is tied to the ECID, so no
-`0x8020` IM4M exists; `0x8015.im4m` works as filler.
+A manifest is still needed. Since the A11 they're tied to the ECID, so
+there's no `0x8020` IM4M. `0x8015.im4m` works as filler.
 
 | patch | manifest | result |
 |---|---|---|
@@ -38,16 +39,16 @@ A manifest is still needed. From A11 on it is tied to the ECID, so no
 | coprocessor firmware, optional | img4 with the ticket, then `firmware` |
 | `m1n1-idevice.macho` plus payload, lzss | `rkrn`, then `bootx` |
 
-`bootx` wants a Mach-O and silently rejects a raw image. Uploading in DFU
-breaks the exploit's handler, so `tools/iboot-boot.sh` checks the mode before
-each send. It sends `gfx.img4`, `sio.img4` and `aop.img4` from the phone's
-`build/iboot` folder when they exist.
+`bootx` wants a Mach-O and silently ignores a raw image. Uploading while in
+DFU breaks the exploit's handler, so `tools/iboot-boot.sh` checks the mode
+before each send. It also sends `gfx.img4` and `sio.img4` if the phone's
+`build/iboot` folder has them.
 
 ## Coprocessor firmware
 
-iBoot loads `gfxf`, `siof`, `aopf` and the rest only with a ticket that lists
-them. Borrowed IM4Ms list none, so `make ticket` gets one from Apple's TSS for
-this phone. iBoot then adds `segment-ranges` to the ADT node, and m1n1
+iBoot only loads `gfxf`, `siof`, `aopf` and the rest if the ticket lists
+them. Borrowed IM4Ms don't, so `make ticket` gets one for your phone from
+Apple's TSS. iBoot then adds `segment-ranges` to the ADT node, and m1n1
 enables the DT node (`m1n1-0015`).
 
 ## Pwned DFU
@@ -58,7 +59,7 @@ All on `bmRequestType` 0x21:
 |---|---|
 | 1 | download, 0x800 bytes at a time, zero length ends it |
 | 6 | abort |
-| 8 | jump to the image, the device stops answering |
+| 8 | jump to the image. The device stops answering |
 
 ```console
 $ cat /sys/bus/usb/devices/*/serial
@@ -68,17 +69,17 @@ CPID:8020 ... BDID:1A ... PWND:[usbliter8]
 ## From the NVMe
 
 `make bootbin` builds `boot.bin` (m1n1, bootargs, DT, kernel, initramfs) for
-the FAT partition, and `kernelcache-chainload.img4`, m1n1 alone with
-`chainload=<PARTUUID>;*`. m1n1 boots the newest `.bin` by FAT time (ties go
-to the later name). Volume down opens a menu. The phone's clock is unset, so
-`touch -d` a new file. The optional germin8 board sends this chain with no PC.
+the FAT partition, and `kernelcache-chainload.img4`, which is m1n1 with
+`chainload=<PARTUUID>;*`. It boots the newest `.bin` by FAT time, the later
+name on a tie. Hold volume down for a menu. The phone's clock isn't set, so
+`touch -d` new files. A germin8 board can send this chain without a PC.
 
 ## m1n1 patches
 
 | patch | what |
 |---|---|
 | 0001 | T8020 USB: complex registers, power domains, USB DART stream 0 |
-| 0002 | halt instead of reboot on a fault; clear the SError at the top of RAM |
+| 0002 | halt instead of reboot on a fault, clear the SError at the top of RAM |
 | 0003 | keep the log on screen with a payload |
 | 0004 | proxyclient: an unparsable ADT property is not fatal |
 | 0005 | A12 MIDR parts |
@@ -90,8 +91,10 @@ to the later name). Volume down opens a menu. The phone's clock is unset, so
 | 0013 | PCIe on T8020 |
 | 0015 | enable coprocessor nodes iBoot loaded firmware for |
 | 0016 | `wcslen`, needed by Rust's core from 1.99 |
-| 0017 | T8020 NVMe, SART v1, ascwrap-v2 ASCs, chainload from the NVMe |
-| 0018 | boot menu: SMC buttons, large text |
+| 0017 | T8020 NVMe, SART v1, ascwrap-v2 ASCs, chainload, boot menu |
+| 0018 | leave SIO off when iBoot didn't load its firmware |
+| 0019 | let clang assemble the hypervisor's `casal` |
+| 0020 | the XR's wlan node, which sits under its UART |
 
-An SError hits every boot at `L2C_ERR_ADR` 0x8ec78c000, cause unknown. Its
-status register is write-1-to-clear.
+Every boot hits an SError at `L2C_ERR_ADR` 0x8ec78c000. We don't know why.
+Its status register is write-1-to-clear.

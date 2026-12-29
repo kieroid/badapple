@@ -3,7 +3,7 @@
 # libBBUpdaterDynamic (BBUICE18Programmer::program). Files in $D.
 P=/sys/kernel/debug/iosm_boot/pipe; S=/sys/kernel/debug/iosm_boot/stage
 D=${D:-/root/bb}
-T=/tmp/bbl; mkdir -p $T
+T=/tmp/bbl; rm -rf $T; mkdir -p $T
 
 b() { printf "$(printf '\\%03o' "$@")"; }
 le16() { b $(($1 & 255)) $(($1 >> 8 & 255)); }

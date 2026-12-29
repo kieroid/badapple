@@ -20,8 +20,8 @@ Battery, charger and all four buttons work:
 
 ## Poweroff and reboot
 
-`macsmc-reboot` uses nvmem cells in the PMU scratchpad, over SPMI: PMU at slave
-0xf, scratchpad at 0xa000.
+`macsmc-reboot` uses nvmem cells in the PMU scratchpad over SPMI. The PMU is
+slave 0xf, the scratchpad at 0xa000.
 
 | cell | where |
 |---|---|

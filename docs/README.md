@@ -33,7 +33,7 @@ Registers, gotchas and things that turned out wrong on the Apple A12
    s2idle, because nothing scales DRAM or the fabric. See
    [cpufreq.md](cpufreq.md#power).
 2. Chicken bits are set once by m1n1, not per core.
-3. The first USB attach fails; the gadget retries.
+3. The first USB attach fails, but the gadget retries.
 4. Touch has no force sensor.
 5. GPU render targets live in memory, since we don't know how the tilebuffer
    stores yet. Blending and framebuffer reads start new passes, and a draw

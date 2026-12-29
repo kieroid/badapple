@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
-/*
- * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
- * console, USB gadget, framebuffer, touch, wifi, Bluetooth, audio, GPU,
- * sensors and the modem. The XR's LCD driver is not done yet.
- */
+/* Apple iPhone XR, N841AP, iPhone11,8 */
 
 /dts-v1/;
 
@@ -72,16 +68,16 @@
 
 /*
  * iBoot leaves disp0_hilo off on the XR and it never reaches its on state
- * (0xb000b4f), so as always-on it fails the whole pmgr block and nothing
- * that needs a display domain probes. The LCD scans out without it.
+ * (0xb000b4f). As always-on it would fail the whole pmgr block. The LCD
+ * doesn't need it.
  */
 &ps_disp0_hilo {
 	/delete-property/ apple,always-on;
 };
 
 /*
- * /arm-io/spi1/multi-touch. Power is the Chestnut display PMU at 0x27 on
- * i2c2 (the touch bit only) and two SMC switches, see apple-mt-spi.
+ * /arm-io/spi1/multi-touch. Powered by the Chestnut display PMU at 0x27 on
+ * i2c2 (touch bit only) and two SMC switches, see apple-mt-spi.
  */
 &spi1 {
 	status = "okay";
@@ -106,7 +102,7 @@
 
 /*
  * The pipe takes over iBoot's scanout as on the XS Max. The LCD needs no
- * panel commands: blanking switches the backlight off. No hilo, see above.
+ * panel commands, so blanking just turns the backlight off.
  */
 &disp0 {
 	power-domains = <&ps_disp0_busif>, <&ps_disp0_fe>, <&ps_disp0_be>,
@@ -140,8 +136,8 @@
 };
 
 /*
- * bb_rst (function-bb_rst of /baseband, AP GPIO 207, active low). iBoot
- * leaves the pin off, so the modem sits in reset and never links.
+ * bb_rst (AP GPIO 207, active low). iBoot leaves it low, so the modem
+ * stays in reset.
  */
 &pinctrl_ap {
 	bb-rst-hog {
@@ -153,9 +149,9 @@
 };
 
 /*
- * sw_sdn (function-sw_sdn of /baseband, AP GPIO 7) is active low despite the
- * ADT flag: iBoot leaves it low and the modem stays shut down, never
- * asserting CLKREQ#. High, it comes up within 50 ms.
+ * sw_sdn (AP GPIO 7) is active low, whatever the ADT flag says. iBoot
+ * leaves it low and the modem stays shut down without CLKREQ#. Driven high,
+ * it comes up within 50 ms.
  */
 &pinctrl_ap {
 	bb-sdn-hog {
@@ -167,9 +163,9 @@
 };
 
 /*
- * The XR PMU is a Dialog D2542, not Imola: its legacy scratchpad sits at
- * 0x6000 (ADT spmi-pmu info-leg_scrpad), not 0xa000. Same layout as the
- * T8015 agnes PMU in mainline, RTC included.
+ * The XR's PMU is a Dialog D2542, not Imola. Its legacy scratchpad is at
+ * 0x6000 (info-leg_scrpad), not 0xa000. Same layout as mainline's T8015
+ * agnes PMU, RTC included.
  */
 &pmic {
 	/delete-node/ nvmem@a000;
@@ -268,9 +264,9 @@
 };
 
 /*
- * Bluetooth, /arm-io/uart1/bluetooth in the ADT: the BCM4357 on UART1,
- * powered by SMC GPIO 9 ("gP09"), woken by AP GPIO 6. The ADT names
- * TX (30) and RTS (32); iBoot muxes 31 and 33 the same way, RX and CTS.
+ * Bluetooth, /arm-io/uart1/bluetooth: the BCM4357 on UART1, powered by
+ * SMC GPIO 9 ("gP09") and woken by AP GPIO 6. The ADT names TX (30) and RTS
+ * (32), and iBoot muxes RX (31) and CTS (33) the same way.
  */
 &pinctrl_ap {
 	/* (function << 16) | pin */
@@ -323,8 +319,8 @@
 };
 
 /*
- * The IMU and, unlike the XS Max, the barometer share AOP SPI. iBoot leaves
- * both chip selects high: AOP GPIO 14 and 16.
+ * Unlike the XS Max, the barometer shares AOP SPI with the IMU. iBoot
+ * leaves both chip selects (AOP GPIO 14 and 16) high.
  */
 &aop_spi0 {
 	cs-gpios = <&pinctrl_aop 14 1>, <&pinctrl_aop 16 1>;

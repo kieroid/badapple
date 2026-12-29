@@ -20,6 +20,8 @@ def parse(d):
             p = p[4 + l:]
 
 if __name__ == '__main__':
+    if len(sys.argv) < 3:
+        sys.exit('usage: atari.py /dev/wwan0xmmrpc0 CMD...')
     fd = os.open(sys.argv[1], os.O_RDWR)
     for seq, cmd in enumerate(sys.argv[2:], 1):
         b = (cmd + '\r').encode()

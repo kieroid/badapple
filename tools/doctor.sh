@@ -20,7 +20,7 @@ file() {	# file PATH HINT
 }
 
 echo "host tools"
-for t in clang ld.lld dtc cpp python3 git curl unzip cpio gzip; do
+for t in clang ld.lld dtc cpp python3 git curl cpio gzip; do
 	tool "$t" "install it"
 done
 tool rustc "install Rust with rust-src"

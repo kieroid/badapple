@@ -9,11 +9,11 @@
 
 ## Pipe registers
 
-GenPipe starts at 0x50000, 0x8000 per plane.
+GenPipe starts at 0x50000, with 0x8000 per plane.
 
 | offset | what |
 |---|---|
-| 0x50004 | bit 31 enabled. Cleared with the screen off: the fetch costs ~140 mW |
+| 0x50004 | bit 31 enable. Cleared with the screen off, the fetch costs about 140 mW |
 | 0x5001c | format word |
 | 0x50030 | surface address, low 32 bits |
 | 0x50060 | stride |
@@ -22,7 +22,7 @@ GenPipe starts at 0x50000, 0x8000 per plane.
 | 0x52000 + n*0x808 | gamma tables |
 
 - Writes only land through the mirror at 0x230200000.
-- No DART. Buffers must be contiguous and in DRAM.
+- No DART, so buffers must be contiguous and in DRAM.
 
 ## The driver
 
@@ -32,24 +32,24 @@ and flips by writing the surface and committing. It needs
 simpledrm lets go.
 
 Flips complete on the vblank interrupt, AIC 287 (ADT `interrupts` index 2).
-Completing them at commit, as the driver first did, let KWin pace frames by
-chance and animations stuttered.
+Completing them at commit, as the first version did, broke KWin's frame
+pacing and animations stuttered.
 
 | offset | what |
 |---|---|
 | 0x45818 | status, write 1 to clear. Bit 20 once per frame (iOS's vblank), 21 and 10 with it, bit 3 underrun |
-| 0x4581c | enable. iBoot leaves 0x8; iOS enables 0xc0180c08 |
+| 0x4581c | enable. iBoot leaves 0x8 and iOS sets 0xc0180c08 |
 
-iOS hooks five disp0 lines (indices 0, 2, 3, 4, 6) to the same handler; with
-bit 20 enabled only index 2 fires.
+iOS hooks five disp0 lines (indices 0, 2, 3, 4, 6) to one handler. With bit
+20 enabled only index 2 fires.
 
 ```text
 disp0_busif -> disp0_fe -> disp0_be -> mipi_dsi
                                     -> disp0_gp0 -> disp0_gp1 -> disp0_ppp -> disp0_hilo
 ```
 
-iBoot leaves XRGB2101010. The driver writes the format word on every flip, so
-userspace gets XRGB8888.
+iBoot leaves XRGB2101010. The driver writes the format word on every flip,
+so userspace gets XRGB8888.
 
 | word | result |
 |---|---|
@@ -57,16 +57,16 @@ userspace gets XRGB8888.
 | 0x017c8000 | RGBX8888 |
 | 0x057c8000 | XRGB8888 |
 
-Bits 24-25 are the pixel size, 26-27 the channel order, 13-20 a swizzle.
+Bits 24-25 are the pixel size, 26-27 the channel order and 13-20 a swizzle.
 
 HDR is EDR: no PQ or HLG mode, content is drawn below full code with the
-brightness up. Brightness past 2047 is not found yet.
+brightness up. Brightness past 2047 isn't found yet.
 
 ## Color
 
 iBoot zeroes the color blocks and turns on only WPC, with the ADT's
 `primary-calibration-matrix`. Colors looked faded next to iOS, so the driver
-multiplies in 1.4x saturation, picked by eye.
+adds 1.4x saturation, picked by eye.
 
 | offset | block |
 |---|---|
@@ -78,7 +78,7 @@ multiplies in 1.4x saturation, picked by eye.
 | 0xb0000 | PCC |
 
 - iOS loads a 17x17x17 3D LUT per panel vendor (`color-accuracy-index`) and
-  brightness (100 to 650 nits). They are near identity on gray.
+  brightness (100 to 650 nits). They're near identity on gray.
 - WPC takes new values live. Turning on CM mode bit 3 live stalls the pipe on
   solid red until reboot.
 
@@ -88,17 +88,17 @@ multiplies in 1.4x saturation, picked by eye.
 echo 2047 > /sys/class/backlight/230400000.dsi.0/brightness
 ```
 
-DCS 0x51, 11 bit level, 139 to 2047; iBoot leaves 740. The panel driver
+DCS 0x51, 11 bit level, 139 to 2047. iBoot leaves 740. The panel driver
 starts at 1023 and resends the level whenever the display turns on.
 
 ### LCD phones
 
 The XR's LCD has no panel driver. Its two backlight controllers sit behind
 DWI at 0x23b200000, and mainline's `apple-dwi-bl` drives them through the
-command registers at +0x80, the T8015 layout. The level is 11 bit and reads
-back from the command register, so the driver starts at what iBoot left.
-`apple-h11p` takes a `backlight` instead of a `panel` and blanks by turning
-it off; the LCD gets no DSI commands.
+command registers at +0x80 (the T8015 layout). The 11 bit level reads back,
+so the driver starts where iBoot left it. `apple-h11p` takes a `backlight`
+instead of a `panel` and blanks by turning it off. The LCD gets no DSI
+commands.
 
 ```sh
 echo 1023 > /sys/class/backlight/23b200080.backlight/brightness
@@ -106,19 +106,20 @@ echo 1023 > /sys/class/backlight/23b200080.backlight/brightness
 
 ## Notch
 
-The panel has corner radius 117 and a notch from x 308 to 934, 90 high.
-Plasma Mobile reads a device preset named after the DT compatible
-(`plasma-mobile-device-presets` in tools/pmos/overlay, see
-[devices.md](devices.md)): a
-132 px (44 pt) status bar and 15 px side padding. It has no notch gap, so
-the battery percentage is off and the icons stay right of the notch.
+Corner radius 117, notch from x 308 to 934, 90 high. Plasma Mobile reads a
+device preset named after the DT compatible (`plasma-mobile-device-presets`
+in tools/pmos/overlay, see [devices.md](devices.md)): a 132 px (44 pt)
+status bar and 15 px side padding. Plasma's status bar ignores the presets'
+`statusBarCenterSpacing`, so there's no notch gap. The battery percentage is
+off to keep the icons right of the notch. The home screen uses icon size 60
+and 6 rows (`tools/pmos/home`).
 
 ## Debugging
 
 - Keep simpledrm on the console while testing.
-- A lit, frozen screen after the power button is a blanked CRTC: the pipe
-  keeps scanning out. Only DCS display off (panel-summit `.disable`) makes it
-  dark; brightness 0 only dims.
-- From the m1n1 proxy, power `disp0`, `dart-disp0` and `mipi-dsim` first. Do
-  not scan, 0x230100000 faults, and so does part of 0x40000 to 0x50000.
-- ramoops does not work: iBSS clears DRAM on every boot.
+- A lit, frozen screen after the power button means the CRTC blanked but the
+  pipe kept scanning out. Only DCS display off (panel-summit `.disable`) makes
+  it dark. Brightness 0 only dims.
+- From the m1n1 proxy, power `disp0`, `dart-disp0` and `mipi-dsim` first.
+  Don't scan: 0x230100000 faults, and so does part of 0x40000 to 0x50000.
+- ramoops doesn't work, since iBSS clears DRAM every boot.

@@ -17,13 +17,14 @@ R=build/alpine/rootfs
 O=$P/overlay
 U=https://dl-cdn.alpinelinux.org/alpine/v3.24
 CHANNEL=v26.06
-PMB_VER=3.13.0
+PMB_VER=3.13.1
 
 mkdir -p $P
 # pinned rather than the host's, which may not know this channel
-[ -d $P/pmbootstrap ] || git clone -q --depth 1 -b $PMB_VER \
-	https://gitlab.nura.eco/nura/pmbootstrap.git $P/pmbootstrap
-pmbootstrap() { python3 $PWD/$P/pmbootstrap/pmbootstrap.py "$@"; }
+# one folder per version, so bumping PMB_VER fetches the new one
+PMB=$P/pmbootstrap-$PMB_VER
+[ -d $PMB ] || git clone -q --depth 1 -b $PMB_VER https://gitlab.nura.eco/nura/pmbootstrap.git $PMB
+pmbootstrap() { python3 $PWD/$PMB/pmbootstrap.py "$@"; }
 [ -d $P/pmaports ] || {
 	git clone -q --depth 1 -b $CHANNEL https://gitlab.nura.eco/nura/pmaports.git $P/pmaports
 	# pmbootstrap wants origin/main to exist

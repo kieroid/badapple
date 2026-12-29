@@ -1,24 +1,52 @@
 #!/bin/busybox sh
-# Hoolock's /init, plus hl_rd=nvme: switch to the root filesystem on
-# /dev/nvme0n1p2. The USB gadget and its address stay up across the switch.
-set -a
-LOG_PREFIX="[HL-rd]"
-. ./init_functions.sh
-
-export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# SPDX-License-Identifier: GPL-2.0+ OR MIT
+# Copyright (c) 2026 kiki <kieran@lavato.net>
+#
+# The ramdisk's /init. Brings up a USB gadget at 172.16.42.1 with DHCP for
+# the host, then either a shell (telnet and ttyGS0) or, with hl_rd=nvme on
+# the command line, Nura on /dev/nvme0n1p2. The gadget and its DHCP server
+# stay up across the switch.
 /bin/busybox --install -s
-lzma -dc /extract.cpio.lzma | cpio -id
-rm -f /extract.cpio.lzma
 /bin/busybox-extras --install -s
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+IP=172.16.42.1
+G=/config/usb_gadget/g1
 
-mount_proc_sys_dev
-setup_log
-setup_usb_network
-start_unudhcpd
-setup_mdev
+mkdir -p /proc /sys /dev /run /tmp /config
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs -o mode=0755 dev /dev
+mount -t tmpfs -o mode=0755 run /run
+mount -t configfs configfs /config
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+echo on > /proc/sys/kernel/printk_devkmsg
+exec >/dev/kmsg 2>&1
+mdev -d
+
+# 05ac:4142, NCM (RNDIS if NCM is missing), plus a serial port for the shell
+mkdir -p $G/strings/0x409 $G/configs/c.1
+echo 0x05ac > $G/idVendor
+echo 0x4142 > $G/idProduct
+serial=$(tr -d '\0' < /proc/device-tree/serial-number 2>/dev/null)
+echo "${serial:-unknown}" > $G/strings/0x409/serialnumber
+echo "badapple" > $G/strings/0x409/product
+net=ncm.usb0
+mkdir $G/functions/$net 2>/dev/null || { net=rndis.usb0; mkdir $G/functions/$net; }
+ln -s $G/functions/$net $G/configs/c.1/
+if [ "$hl_rd" != nvme ]; then
+	mkdir $G/functions/acm.usb0 && ln -s $G/functions/acm.usb0 $G/configs/c.1/
+fi
+for i in $(seq 10); do
+	udc=$(ls /sys/class/udc 2>/dev/null | head -1)
+	[ -n "$udc" ] && break
+	sleep 1
+done
+echo "$udc" > $G/UDC
+ifname=$(cat $G/functions/$net/ifname)
+ifconfig "$ifname" $IP up
+unudhcpd -i "$ifname" -s $IP -c 172.16.42.2 &
 
 if [ "$hl_rd" = nvme ]; then
-	setup_usb_configfs_udc
 	mkdir -p /sysroot
 	for i in $(seq 20); do
 		mount -o rw /dev/nvme0n1p2 /sysroot && break
@@ -30,8 +58,17 @@ if [ "$hl_rd" = nvme ]; then
 		exec switch_root /sysroot /sbin/init \
 			</sysroot/dev/console >/sysroot/dev/console 2>&1
 	fi
-	echo "no root filesystem on NVMe"
+	echo "no root filesystem on NVMe, starting a shell"
 fi
 
-debug_shell
+mount -t debugfs debugfs /sys/kernel/debug
+printf '#!/bin/sh\nexec /bin/sh -l\n' > /sbin/shell
+chmod 755 /sbin/shell
+telnetd -b $IP:23 -l /sbin/shell
+# getty waits for the host to open the port, or its output comes back garbled
+while [ -e /dev/ttyGS0 ]; do
+	echo " " > /dev/ttyGS0
+	read -r _ < /dev/ttyGS0 && getty -n -l /sbin/shell ttyGS0 115200 vt100
+	sleep 1
+done
 while true; do sleep 255; done

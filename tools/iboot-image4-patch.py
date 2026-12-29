@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-# Neuter image4_validate_property_callback in a raw iBoot image, so iBSS will
-# load a component whose hash Apple never signed.
+# Make image4_validate_property_callback in a raw iBoot return 0, so iBSS
+# loads components Apple never signed.
 #
-# The component still needs an IM4M in its container. iBoot parses the manifest
-# before it ever asks about a single property, and with no manifest at all it
-# gives up earlier than this, somewhere that extraction never runs. Any IM4M
-# will do once this patch is in, the per-property checks that would reject a
-# borrowed one are exactly what stops running.
+# A component still needs an IM4M, or iBoot gives up before extracting it. Any
+# borrowed one works, since this callback is what would reject it.
 #
-# The callback is found the way hBootPatcher finds it, by the "EKEY" literal it
-# compares against, built inline as a movz/movk pair. hBootPatcher itself walks
-# forward from there to a `ret`, which fails on this firmware because iBoot is
-# PAC signed now and returns through `retab`. Walking back to the `pacibsp` that
-# opens the function is both simpler and version independent.
+# Like hBootPatcher, find the callback by its inline "EKEY" movz/movk. Then walk
+# back to its `pacibsp`. hBootPatcher walks forward to a `ret`, but this iBoot
+# returns with `retab`.
 
 import sys
 import struct
@@ -45,8 +40,7 @@ def main():
         sys.exit(f"usage: {sys.argv[0]} <iboot.raw> <patched.raw>")
 
     data = bytearray(open(sys.argv[1], "rb").read())
-    # Keyed by function, because the callback compares against EKEY more than
-    # once and every one of those walks back to the same entry.
+    # Keyed by function, since EKEY shows up more than once in the callback.
     hits = {}
     for start, anchor in find_callback(words(data)):
         hits.setdefault(start, anchor)

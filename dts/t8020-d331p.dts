@@ -2,8 +2,8 @@
 /*
  * Apple iPhone XS Max (Global), D331p, iPhone11,6
  *
- * The SoC blocks in t8020.dtsi were diffed against the D321AP (iPhone XS)
- * DeviceTree and come out identical, so only this board file differs.
+ * The SoC blocks in t8020.dtsi match the D321AP (iPhone XS) ADT exactly, so
+ * only this file differs.
  *
  * Copyright (c) 2026, kiki <kieran@lavato.net>
  */
@@ -20,14 +20,10 @@
 	aliases {
 		serial0 = &serial0;
 		/*
-		 * m1n1 looks this up with fdt_get_alias("ausbphy0") and copies
-		 * cfg0-device, cfg1-device, cfg0-host and cfg1-host from the
-		 * ADT's /arm-io/otgphyctrl into the node. Without the alias it
-		 * returns 0 and silently copies nothing, the Linux ausb driver
-		 * then fails of_property_read_u32("apple,cfg0-device") with
-		 * -ENODEV, dwc2 never gets a PHY, no UDC is registered, and the
-		 * gadget dies with "couldn't find an available UDC". A label is
-		 * not enough, it has to be an alias.
+		 * m1n1 finds this by fdt_get_alias("ausbphy0") and copies the cfg0/cfg1
+		 * device and host values from /arm-io/otgphyctrl. It has to be an alias, a
+		 * label isn't enough. Without it dwc2 gets no PHY and the gadget fails with
+		 * "couldn't find an available UDC".
 		 */
 		ausbphy0 = &ausbphy0;
 		/* m1n1 finds SIO by this alias. */
@@ -47,18 +43,11 @@
 		stdout-path = "serial0";
 
 		/*
-		 * This is the console you can actually read without a serial
-		 * cable. m1n1 fills in the address and the format properties
-		 * from the framebuffer iBoot already set up, then deletes the
-		 * status property to enable it.
+		 * The framebuffer console. m1n1 fills in the address and format from
+		 * iBoot's framebuffer and enables it.
 		 *
-		 * The power-domains are load bearing, exactly as on T8015.
-		 * Nothing else claims the display domains, so without this
-		 * apple-pmgr-pwrstate powers them down as unused once boot gets
-		 * far enough, and the screen goes black mid-boot with no error.
-		 * An earlier version of this node left them out on the grounds
-		 * that there was no pmgr node to gate anything; pmgr was added
-		 * later and that reasoning silently stopped being true.
+		 * The power-domains matter. Nothing else claims the display domains, so
+		 * without them genpd turns them off and the screen goes black mid-boot.
 		 */
 		framebuffer0: framebuffer@0 {
 			compatible = "apple,simple-framebuffer", "simple-framebuffer";
@@ -82,11 +71,10 @@
 	};
 
 	/*
-	 * The speakers: MCA cluster 2 into the codec's ASP3 on pin0, the codec
-	 * on to both amps on its ASP1, left to the earpiece, right to the
-	 * bottom speaker, whose bit clock is ASP2's. The machine
-	 * driver sets up all three chips. Resets: AOP GPIO 20 (codec
-	 * function-reset), AP GPIO 136 (earpiece amp), AOP GPIO 15 (bottom amp).
+	 * MCA cluster 2 feeds the codec's ASP3 on pin0. The codec feeds both amps
+	 * on its ASP1, left to the earpiece and right to the bottom speaker, which
+	 * takes its bit clock from ASP2. Resets are AOP GPIO 20 (codec), AP GPIO 136
+	 * (earpiece amp) and AOP GPIO 15 (bottom amp).
 	 */
 	sound {
 		compatible = "apple,d331p-audio";
@@ -107,10 +95,8 @@
 };
 
 /*
- * Bring-up only: the driver powers the controller, reads one word from its
- * bootloader, and powers it down again. Reset is pin 5, active low, and the
- * power comes from the Acorn display PMU at 0x2a on i2c3, all from
- * /arm-io/spi1/multi-touch in the ADT. See docs/touch.md.
+ * Touch, from /arm-io/spi1/multi-touch. Reset is pin 5, active low, and
+ * power comes from the Acorn display PMU at 0x2a on i2c3. See docs/touch.md.
  */
 &spi1 {
 	status = "okay";
@@ -125,9 +111,8 @@
 		reset-gpios = <&pinctrl_ap 5 1>;
 		firmware-name = "apple/d331p-mtfw.bin";
 		/*
-		 * Positions come in hundredths of a millimetre over the whole
-		 * panel, notch rows included: 1242x2688 at 458 ppi. Measured on
-		 * the phone, x grows left to right and y bottom to top.
+		 * Hundredths of a millimetre over the whole panel, notch included
+		 * (1242x2688 at 458 ppi). x grows left to right, y bottom to top.
 		 */
 		touchscreen-size-x = <6890>;
 		touchscreen-size-y = <14910>;
@@ -149,10 +134,9 @@
 };
 
 /*
- * The ADT calls the panel lcd,summit, the same name as the Touch Bar's, and
- * AppleSummitLCD sets brightness the same way: DCS 0x51, low byte first for
- * an 11 bit level, which is what panel-summit sends. The range is the ADT's
- * /backlight DBVMax. DBVMin is 139 and iBoot leaves it at 740.
+ * The ADT calls the panel lcd,summit like the Touch Bar's, and brightness
+ * works the same: DCS 0x51 with an 11 bit level, low byte first. The max is
+ * the ADT's DBVMax. DBVMin is 139 and iBoot leaves 740.
  */
 &dsi {
 	status = "okay";
@@ -171,8 +155,8 @@
 };
 
 /*
- * The BCM4377. The board type is /arm-io/wlan module-instance and picks the
- * firmware the genie island uses.
+ * The BCM4377. The board type comes from /arm-io/wlan module-instance and
+ * picks the geniek firmware.
  */
 &port02 {
 	wifi0: wifi@0,0 {
@@ -202,8 +186,8 @@
 };
 
 /*
- * 12 MHz MCLKs that run from boot: pin0 for the codec, which needs it for
- * SPI, pin2 for the amp's PLL.
+ * 12 MHz MCLKs that run from boot: pin0 for the codec (it needs it for
+ * SPI) and pin2 for the amp's PLL.
  */
 &mca {
 	apple,mclk-out = <0 0 12000000>, <2 2 12000000>;
@@ -218,8 +202,8 @@
 		reg = <0>;
 		spi-max-frequency = <8000000>;
 		/*
-		 * No mount-matrix: the chip's axes are already what
-		 * iio-sensor-proxy expects (portrait up reads -1 g on Y).
+		 * No mount-matrix, the axes already match iio-sensor-proxy (portrait up
+		 * reads -1 g on Y).
 		 */
 	};
 };
@@ -270,9 +254,9 @@
 };
 
 /*
- * SIO firmware touches the audio, SPI and UART shims from its interrupt path,
- * not only the one in use, and faults when one is off (found by dr1408 for
- * Project Cascadia's iPad 8). Keep them on while SIO runs.
+ * SIO's firmware touches the audio, SPI and UART shims from its interrupt
+ * path and faults if one is off (found by dr1408 for Project Cascadia's
+ * iPad 8). Keep them on while SIO runs.
  */
 &ps_audio {
 	apple,always-on;
@@ -287,8 +271,8 @@
 };
 
 /*
- * Input and battery rails, 48.16 fixed point ("ioft"). Input power minus
- * battery power is what the phone draws.
+ * Input and battery rails, 48.16 fixed point ("ioft"). Input minus battery
+ * power is the phone's draw.
  */
 &smc_hwmon {
 	voltage-VP0u {

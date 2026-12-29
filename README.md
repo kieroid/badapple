@@ -4,19 +4,13 @@ Mainline Linux on Apple A12 (T8020) phones. It boots from DFU after the
 usbliter8 exploit, and can run [Nura](https://nura.eco) (formerly
 postmarketOS) with Plasma Mobile off the internal NVMe.
 
-| [**Device status**](docs/devices.md) | [**Docs**](docs/README.md) |
-|:---:|:---:|
+| [**Device status**](docs/devices.md) | [**Docs**](docs/README.md) | [**Dependencies**](docs/dependencies.md) | [**Credits**](NOTICES.md) |
+|:---:|:---:|:---:|:---:|
 
 > [!WARNING]
 > Written with help from an LLM, including the reverse engineering of Apple
 > firmware, so this is not clean-room work. Human reviewed and tested on real
 > hardware.
-
-## You need
-
-A Linux PC with the tools in [dependencies](docs/dependencies.md), the IPSW
-for your phone, and usbliter8 on an RP2040 or RP2350 board. Run `make doctor`
-to see what's missing.
 
 ## Boot Linux from a PC
 
@@ -35,7 +29,7 @@ This runs Linux from RAM and leaves the phone as it was.
    ```
 
 3. Pull the firmware out of the IPSW. You only do this once per phone model.
-   On an XR add `BOARD=n841` to this and every later `make`; its files go in
+   On an XR, add `BOARD=n841` to this and every later `make`. Its files go in
    `build/iboot-n841`.
 
    ```sh
@@ -66,6 +60,8 @@ This runs Linux from RAM and leaves the phone as it was.
    ```
 
 ## Install Nura
+
+XS Max only for now. The installer refuses other phones.
 
 > [!WARNING]
 > This wipes `nvme0n1p2`. If that partition doesn't exist yet, for example
@@ -110,7 +106,7 @@ This runs Linux from RAM and leaves the phone as it was.
    tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4
    ```
 
-   With [germin8](https://forgejo.toe.quest/kiki/germin8) you can skip the PC:
+   A [germin8](https://forgejo.toe.quest/kiki/germin8) board skips the PC:
    pick Boot and press RESET.
 
 7. Log in as `user`.
@@ -122,7 +118,13 @@ To update the kernel later, run step 2 again and copy `build/iboot/boot.bin`
 to the FAT partition. m1n1 picks the newest `.bin` by date, so if you keep a
 backup copy, give it an older one.
 
+## Credits
+
+Built on Hoolock Linux, Asahi Linux, Mesa, Nura and more. The full list, with
+links and licenses, is in [NOTICES.md](NOTICES.md).
+
 ## License
 
-`GPL-2.0+ OR MIT`, see [LICENSE](LICENSE). `patches/linux` is GPL-2.0,
-`patches/m1n1` MIT. Dependencies are in [NOTICES.md](NOTICES.md).
+Our code is `GPL-2.0+ OR MIT` (see [LICENSE](LICENSE)). Patches keep the
+license of what they patch: `patches/linux` is GPL-2.0, `patches/m1n1` and
+`patches/mesa` are MIT.

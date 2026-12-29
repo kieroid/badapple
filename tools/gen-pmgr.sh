@@ -3,15 +3,12 @@
 # Copyright (c) 2026 kiki <kieran@lavato.net>
 # Regenerate dts/t8020-pmgr.dtsi from the ADT inside the iPhone11,6 IPSW.
 #
-# The heavy lifting is m1n1's pmgr_adt2dt.py, which reads the real register
-# offsets out of the ADT. This wrapper only reshapes its output to the
-# convention the Apple device trees already use:
+# m1n1's pmgr_adt2dt.py does the work. This only reshapes its output like the
+# other Apple device trees:
 #
-#   - the two power-management nodes are declared in t8020.dtsi, so drop the
-#     copies the generator prints and keep just the overlays
-#   - pmgr0 and pmgr1 become pmgr and pmgr_mini to match T8015
-#   - the pwrstate fallback becomes apple,pmgr-pwrstate, which is what the
-#     driver actually binds against
+#   - drop the two pmgr nodes, t8020.dtsi declares them, and keep the overlays
+#   - rename pmgr0 and pmgr1 to pmgr and pmgr_mini, as on T8015
+#   - use apple,pmgr-pwrstate as the fallback, which the driver binds to
 #
 # Needs ipsw, and a checkout of m1n1 with the construct module importable.
 
@@ -50,9 +47,8 @@ EOF
 		-e 's/^&pmgr0 {/\&pmgr {/' \
 		-e 's/^&pmgr1 {/\&pmgr_mini {/' \
 		-e 's/"apple,t8103-pmgr-pwrstate"/"apple,pmgr-pwrstate"/' |
-		# A few ADT labels contain hyphens, which are not legal in a DTS
-		# label. T8015 spells those with underscores, so do the same. The
-		# label = "..." strings are left alone, they do not start with ps_.
+		# DTS labels can't have hyphens, so use underscores like T8015.
+		# label = "..." strings don't start with ps_, so they're left alone.
 		sed -e ':a' -e 's/\(ps_[A-Za-z0-9_]*\)-/\1_/' -e 'ta'
 } > "$out"
 

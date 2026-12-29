@@ -14,8 +14,9 @@ submitted there without relicensing, while the MIT half keeps anything shared
 with m1n1 compatible with its license.
 
 The contents of patches/ are not covered by this. They are changes to other
-people's code and carry that code's license: patches named linux-* are against
-Linux and are GPL-2.0, patches named m1n1-* are against m1n1 and are MIT.
+people's code and carry that code's license: patches/linux is against Linux
+and GPL-2.0, patches/m1n1 against m1n1 and MIT, patches/mesa against Mesa and
+MIT.
 
 Headers under include/dt-bindings/ are copies of the Linux originals and keep
 the SPDX identifiers already in them.

@@ -8,7 +8,7 @@ you what to run next.
 | `clang`, `ld.lld` | kernel and m1n1 |
 | Rust with `rust-src` | m1n1 |
 | `dtc`, `cpp` | the device tree |
-| `python3`, `git`, `curl`, `unzip`, `cpio` | `tools/`, fetching the trees |
+| `python3`, `git`, `curl`, `cpio` | `tools/`, fetching the trees |
 | [`ipsw`](https://github.com/blacktop/ipsw) | unpacking the IPSW, img4 |
 | `irecovery` | recovery mode |
 | `idevicerestore` | `make ticket`, for GPU and audio |

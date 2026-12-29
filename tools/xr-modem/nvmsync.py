@@ -3,6 +3,8 @@
 import os, sys, time, select, struct
 from atari import frame, parse
 
+if len(sys.argv) != 3:
+    sys.exit('usage: nvmsync.py /dev/wwan0xmmrpc0 OUTDIR')
 fd = os.open(sys.argv[1], os.O_RDWR)
 out = sys.argv[2]; os.makedirs(out, exist_ok=True)
 seq = 0
