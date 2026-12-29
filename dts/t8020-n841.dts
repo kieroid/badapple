@@ -22,6 +22,8 @@
 		wifi0 = &wifi0;
 		/* m1n1 finds SIO by this alias. */
 		sio = &sio;
+		/* m1n1 enables it when iBoot preloaded its firmware. */
+		gfxasc = &gfx_asc;
 		/* m1n1 fills the Bluetooth address through it. */
 		bluetooth0 = &bluetooth0;
 	};

@@ -23,13 +23,14 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 |---|---|---|
 | Boot, console, USB gadget | :white_check_mark: | :white_check_mark: |
 | NVMe boot with a menu, Nura | :white_check_mark: | untested |
-| Display, brightness | :white_check_mark: | framebuffer only |
+| Display | :white_check_mark: | :white_check_mark: framebuffer |
+| Brightness, screen off | :white_check_mark: | :x: |
 | Touch | :white_check_mark: | :white_check_mark: |
 | SMP, cpufreq, cpuidle, thermal | :white_check_mark: | untested |
 | Battery, buttons, poweroff, s2idle | :white_check_mark: | untested |
 | Wifi | :white_check_mark: | firmware runs, no connection tried |
 | Bluetooth | :white_check_mark: | scans, pairing untested |
-| GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | untested |
+| GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | OpenCL passes `cl-test`, GLES and Vulkan untested |
 | Audio: speakers, earpiece | :white_check_mark: | :white_check_mark: |
 | Microphone | :white_check_mark: | untested |
 | Barometer, compass, light, proximity, IMU | :white_check_mark: | :heavy_minus_sign: |
@@ -51,6 +52,8 @@ Where the XR differs from the XS Max:
 - Bluetooth: on UART1, not PCIe, at 1.5 Mbaud (iOS uses 3). It loads the USI
   patchram, the module our XR has. A Murata XR loads the same file, whose
   config block may not suit its radio (untested).
+- GPU: the same G11P with the same firmware. It needs a ticket for this
+  phone, as audio does.
 - Audio: wired as on the XS Max. Needs a ticket for this phone, see
   docs/audio.md.
 - Sensors: the barometer sits on the AOP SPI bus instead of I2C.
