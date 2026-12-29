@@ -27,7 +27,7 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Touch | :white_check_mark: | :white_check_mark: |
 | SMP, cpufreq, cpuidle, thermal | :white_check_mark: | :white_check_mark: |
 | Battery, buttons, poweroff, s2idle | :white_check_mark: | :white_check_mark: |
-| Wifi | :white_check_mark: | firmware runs, no connection tried |
+| Wifi | :white_check_mark: | :white_check_mark: |
 | Bluetooth | :white_check_mark: | scans, pairing untested |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | OpenCL passes `cl-test`, GLES and Vulkan untested |
 | Audio: speakers, earpiece | :white_check_mark: | :white_check_mark: |
