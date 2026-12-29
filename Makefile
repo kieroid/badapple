@@ -48,7 +48,7 @@ IM4M := build/hoolock-docs/binaries/im4m/0x8015.im4m
 IPSW     ?=
 IBSS_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/dfu/iBSS.$(BOARD)*.im4p))
 ADT_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/all_flash/DeviceTree.$(BOARD)ap*.im4p))
-MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/D331p_Multitouch.im4p))
+MTFW_IM4P = $(firstword $(wildcard $(IPSW)/Firmware/*_Multitouch.im4p))
 GFX_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/agx/armfw_g11p.im4p))
 SIO_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/SmartIOFirmware*.im4p $(IPSW)/Firmware/*/SmartIOFirmware*.im4p))
 AOP_IM4P  = $(firstword $(wildcard $(IPSW)/Firmware/AOP/aopfw-iphone11aop.im4p))
@@ -164,7 +164,7 @@ $(IBOOT)/mtfw.cpio: tools/mtfw.py | $(IBOOT)
 	rm -rf $(IBOOT)/mtfw-root
 	mkdir -p $(IBOOT)/mtfw-root/lib/firmware/apple
 	python3 tools/mtfw.py $(IBOOT)/mtfw.plist \
-	    $(IBOOT)/mtfw-root/lib/firmware/apple/d331p-mtfw.bin
+	    $(IBOOT)/mtfw-root/lib/firmware/apple/$(BOARD)-mtfw.bin
 	cd $(IBOOT)/mtfw-root && find . | cpio -o -H newc > ../mtfw.cpio
 
 # The AOP's firmware for aop-t8020, which loads it itself.

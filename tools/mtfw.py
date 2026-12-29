@@ -5,8 +5,8 @@
 # Turn the touch controller firmware from the IPSW into the op list
 # apple-mt-spi replays.
 #
-# Firmware/D331p_Multitouch.im4p is not encrypted. Its payload is an IOKit XML
-# plist, one array per personality, and each entry is something for the host
+# Firmware/<board>_Multitouch.im4p is not encrypted. Its payload is an IOKit
+# XML plist, one array per personality, and each entry is something for the host
 # to do over HBPP: write a blob, read-modify-write a register, poll one. This
 # keeps the entries for one personality, in order, and drops the rest:
 #
@@ -14,6 +14,7 @@
 #                      the default for a syscfg key, which is all this uses
 #   ReadModifyWrite    Address, Mask, Value, SkipCheck
 #   Poll               Address, Mask, Value, TimeoutMs, ReadOnError
+#   RequestCalibration send 1f 01, wait DelayMs (65 by default), expect 49 69
 #   Metadata, Config   not for the boot
 #
 # Output, little endian: "MTFW", version 1, op count, then per op a u16 type,
@@ -22,6 +23,7 @@
 #   1 write   addr, payload
 #   2 rmw     addr, mask, value; flag 1 means skip the acknowledge check
 #   3 poll    addr, mask, value, timeout ms, read-on-error addr or ~0
+#   4 reqcal  delay ms
 #
 # usage: mtfw.py <payload.plist> <out.bin>
 # The payload comes out of the im4p with: ipsw img4 im4p extract
@@ -31,7 +33,7 @@ import re
 import struct
 import sys
 
-OP_WRITE, OP_RMW, OP_POLL = 1, 2, 3
+OP_WRITE, OP_RMW, OP_POLL, OP_REQCAL = 1, 2, 3, 4
 
 
 def parse_plist(text):
@@ -103,6 +105,8 @@ def convert(entries):
             ops.append(op(OP_POLL, 0,
                           struct.pack('<IIIII', e['Address'], e['Mask'], e['Value'],
                                       e['TimeoutMs'], e.get('ReadOnError', 0xffffffff))))
+        elif kind == 'RequestCalibration':
+            ops.append(op(OP_REQCAL, 0, struct.pack('<I', e.get('DelayMs', 65))))
         elif kind not in ('Metadata', 'Config'):
             sys.exit(f'unknown entry type {kind!r}')
     return b'MTFW' + struct.pack('<II', 1, len(ops)) + b''.join(ops)
@@ -123,13 +127,15 @@ def count_ops(blob):
 def main():
     if len(sys.argv) != 3:
         sys.exit('usage: mtfw.py <payload.plist> <out.bin>')
-    personality = 'C1R1FC1,1'
     firmware = parse_plist(open(sys.argv[1], encoding='utf-8').read())
-    if personality not in firmware:
-        sys.exit(f'no {personality} in this firmware, it has: {", ".join(firmware)}')
+    # The others are the same with a suffix, for diagnostics.
+    plain = [p for p in firmware if not re.search(r'[-_]', p)]
+    if len(plain) != 1:
+        sys.exit(f'no single personality in this firmware, it has: {", ".join(firmware)}')
+    personality = plain[0]
     blob = convert(firmware[personality])
     open(sys.argv[2], 'wb').write(blob)
-    print(f'{sys.argv[2]}: {count_ops(blob)} ops, {len(blob)} bytes')
+    print(f'{sys.argv[2]}: {personality}, {count_ops(blob)} ops, {len(blob)} bytes')
 
 
 if __name__ == '__main__':

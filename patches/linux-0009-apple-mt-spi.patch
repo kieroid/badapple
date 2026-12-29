@@ -1,5 +1,5 @@
 diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
-index 9b9ae8ac3..f91f17474 100644
+index 9b9ae8ac3f7f..f42a902dde6e 100644
 --- a/drivers/input/touchscreen/Kconfig
 +++ b/drivers/input/touchscreen/Kconfig
 @@ -103,6 +103,17 @@ config TOUCHSCREEN_ADC
@@ -8,7 +8,7 @@ index 9b9ae8ac3..f91f17474 100644
  
 +config TOUCHSCREEN_APPLE_MT_SPI
 +	tristate "Apple multitouch over SPI, T8020"
-+	depends on SPI && I2C && (ARCH_APPLE || COMPILE_TEST)
++	depends on SPI && I2C && MFD_MACSMC && (ARCH_APPLE || COMPILE_TEST)
 +	help
 +	  Say Y here if you have an iPhone with an A12 SoC and want its
 +	  touchscreen. It needs the controller firmware, made from the IPSW
@@ -21,7 +21,7 @@ index 9b9ae8ac3..f91f17474 100644
  	tristate "Apple Z2 touchscreens"
  	depends on SPI && (ARCH_APPLE || COMPILE_TEST)
 diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
-index bfd9de833..de76bf1fc 100644
+index bfd9de83389d..de76bf1fc660 100644
 --- a/drivers/input/touchscreen/Makefile
 +++ b/drivers/input/touchscreen/Makefile
 @@ -15,6 +15,7 @@ obj-$(CONFIG_TOUCHSCREEN_AD7879_I2C)	+= ad7879-i2c.o
@@ -34,10 +34,10 @@ index bfd9de833..de76bf1fc 100644
  obj-$(CONFIG_TOUCHSCREEN_ATMEL_MXT)	+= atmel_mxt_ts.o
 diff --git a/drivers/input/touchscreen/apple-mt-spi.c b/drivers/input/touchscreen/apple-mt-spi.c
 new file mode 100644
-index 000000000..a135843af
+index 000000000000..7aa56c77cd14
 --- /dev/null
 +++ b/drivers/input/touchscreen/apple-mt-spi.c
-@@ -0,0 +1,948 @@
+@@ -0,0 +1,1252 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple multitouch over SPI, as found on T8020
@@ -67,8 +67,11 @@ index 000000000..a135843af
 +#include <linux/interrupt.h>
 +#include <linux/io.h>
 +#include <linux/iopoll.h>
++#include <linux/mfd/macsmc.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
++#include <linux/of_platform.h>
++#include <linux/platform_device.h>
 +#include <linux/pm.h>
 +#include <linux/property.h>
 +#include <linux/slab.h>
@@ -92,6 +95,16 @@ index 000000000..a135843af
 +#define ACORN_SEQ_TRG_ADT	0x04
 +#define ACORN_LDO_ADT		0x09
 +
++/*
++ * The XR's power, from its ADT: power_ana is dpLE(0x302) on the Chestnut
++ * display PMU, power_ldo and clock_enable are pKW4 SMC writes of the code
++ * with the state in bit 0. Bit 3 of the Chestnut register is the LCD's.
++ */
++#define CHESTNUT_LDO		0x05
++#define CHESTNUT_LDO_TOUCH	0x10
++#define XR_TOUCH_LDO		0x05020000
++#define XR_TOUCH_CLK		0x08000000
++
 +/* PMGR touch clock control, PMGR reg 0 + 0x78000, from AppleT8020PMGR. */
 +#define TOUCH_CLK		0x23b078000ULL
 +#define TOUCH_CLK_OFF		BIT(31)
@@ -113,6 +126,7 @@ index 000000000..a135843af
 +#define MTFW_OP_WRITE		1
 +#define MTFW_OP_RMW		2
 +#define MTFW_OP_POLL		3
++#define MTFW_OP_REQCAL		4	/* the delay sits where addr is */
 +#define MTFW_RMW_SKIP_CHECK	BIT(0)
 +
 +struct mtfw_op {
@@ -184,6 +198,7 @@ index 000000000..a135843af
 +	bool running;		/* powered, booted, interrupt on */
 +	struct gpio_desc *reset;
 +	void __iomem *clk;
++	struct apple_smc *smc;	/* the XR's, which has no PMGR clock or Acorn */
 +	u8 *tx;
 +	u8 *rx;
 +	u8 *pkt;
@@ -262,9 +277,61 @@ index 000000000..a135843af
 + * AppleHIDTransportSPI adds enable_cs, which here is the chip select pin
 + * already sitting high.
 + */
++/*
++ * The XR's power-sequence: power_ana 1 ms, power_ldo 1 ms, clock_enable
++ * 10 ms. Its bootloader wants SPI mode 3, with the clock idling high before
++ * reset is released.
++ */
++static int xr_power_on(struct apple_mt *mt)
++{
++	int ldo, ret;
++
++	ldo = acorn_read(mt, CHESTNUT_LDO);
++	if (ldo < 0)
++		return ldo;
++	ret = acorn_write(mt, CHESTNUT_LDO, ldo | CHESTNUT_LDO_TOUCH);
++	if (ret)
++		return ret;
++	msleep(1);
++
++	ret = apple_smc_write_u32(mt->smc, SMC_KEY(rBK3), XR_TOUCH_LDO | 1);
++	if (ret)
++		return ret;
++	msleep(1);
++
++	ret = apple_smc_write_u32(mt->smc, SMC_KEY(gP00), XR_TOUCH_CLK | 1);
++	if (ret)
++		return ret;
++	/* The ADT asks for 10 ms; Orchard's 50 is what is known to work. */
++	msleep(50);
++
++	mt->spi->mode = SPI_MODE_3;
++	ret = spi_setup(mt->spi);
++	if (ret)
++		return ret;
++
++	mt->tx[0] = 0;
++	return spi_write(mt->spi, mt->tx, 1);
++}
++
++static void xr_power_off(struct apple_mt *mt)
++{
++	int ldo;
++
++	apple_smc_write_u32(mt->smc, SMC_KEY(gP00), XR_TOUCH_CLK);
++	apple_smc_write_u32(mt->smc, SMC_KEY(rBK3), XR_TOUCH_LDO);
++
++	ldo = acorn_read(mt, CHESTNUT_LDO);
++	if (ldo >= 0)
++		acorn_write(mt, CHESTNUT_LDO, ldo & ~CHESTNUT_LDO_TOUCH);
++}
++
 +static int apple_mt_power_on(struct apple_mt *mt)
 +{
 +	int ldo, ret;
++
++	if (mt->smc)
++		return xr_power_on(mt);
 +
 +	ldo = acorn_read(mt, ACORN_LDO);
 +	if (ldo < 0)
@@ -289,6 +356,10 @@ index 000000000..a135843af
 +	int ldo;
 +
 +	gpiod_set_value_cansleep(mt->reset, 1);
++	if (mt->smc) {
++		xr_power_off(mt);
++		return;
++	}
 +	touch_clk_off(mt);
 +
 +	ldo = acorn_read(mt, ACORN_LDO);
@@ -397,6 +468,114 @@ index 000000000..a135843af
 +}
 +
 +/*
++ * The XR's bootloader, hbpp-version 0x103, takes a moment per packet: send
++ * it, poll the acknowledge for 60 ms, and send it again if it never comes,
++ * up to five times. Numbers from Orchard's apple_hidspi_ts.
++ */
++static int xr_hbpp_send(struct apple_mt *mt, const u8 *buf, u32 len, u16 want)
++{
++	unsigned long end;
++	int try, ret;
++	u16 ack = 0;
++
++	for (try = 0; try < 5; try++) {
++		if (try)
++			usleep_range(2000, 3000);
++		ret = spi_write(mt->spi, buf, len);
++		if (ret)
++			return ret;
++
++		end = jiffies + msecs_to_jiffies(60);
++		do {
++			ret = hbpp_ack(mt, &ack);
++			if (ret)
++				return ret;
++			if (ack == want)
++				return 0;
++		} while (time_before(jiffies, end));
++	}
++
++	dev_err(mt->dev, "%u byte packet: ack %04x, want %04x\n", len, ack, want);
++
++	return -EIO;
++}
++
++static bool xr_hbpp_word(u16 w)
++{
++	return w == 0x18e1 || w == 0x1aa1 || w == 0x1f01 || w == 0x4879 ||
++	       w == 0x4969 || w == 0x4ad1 || w == 0x4bc1;
++}
++
++/*
++ * Orchard's bootloader check before the first packet: a 16 byte NOP, and
++ * the first two words back must be bootloader words.
++ */
++static int xr_hbpp_detect(struct apple_mt *mt)
++{
++	static const u8 nop[16] = {
++		0x1a, 0xa1, 0x18, 0xe1, 0x18, 0xe1, 0x18, 0xe1,
++		0x18, 0xe1, 0x18, 0xe1, 0x18, 0xe1, 0x18, 0xe1,
++	};
++	struct spi_transfer xfer = {
++		.tx_buf = mt->pkt,
++		.rx_buf = mt->pkt + sizeof(nop),
++		.len = sizeof(nop),
++	};
++	u8 *rx = mt->pkt + sizeof(nop);
++	int ret;
++
++	memcpy(mt->pkt, nop, sizeof(nop));
++	ret = spi_sync_transfer(mt->spi, &xfer, 1);
++	if (ret)
++		return ret;
++
++	return xr_hbpp_word(rx[0] << 8 | rx[1]) &&
++	       xr_hbpp_word(rx[2] << 8 | rx[3]) ? 0 : -ENODEV;
++}
++
++/*
++ * The XR's blob: an 18 e1 first, the length in whole words, and at most
++ * 1008 bytes a packet.
++ */
++static int xr_hbpp_write(struct apple_mt *mt, u32 addr, const u8 *data, u32 len)
++{
++	u32 off, n, sum, i;
++	u8 *p = mt->pkt;
++	u16 hsum;
++	int ret;
++
++	for (off = 0; off < len; off += n) {
++		n = min(len - off, 0x3f0U);
++		p[0] = 0x18;
++		p[1] = 0xe1;
++		p[2] = 0x30;
++		p[3] = 0x01;
++		p[4] = (n / 4) >> 8;
++		p[5] = n / 4;
++		hbpp_put32(p + 6, addr + off);
++		hsum = hbpp_sum(p + 4, 6);
++		p[10] = hsum >> 8;
++		p[11] = hsum;
++
++		for (sum = 0, i = 0; i < n; i += 4) {
++			p[12 + i] = data[off + i + 1];
++			p[13 + i] = data[off + i];
++			p[14 + i] = data[off + i + 3];
++			p[15 + i] = data[off + i + 2];
++			sum += data[off + i] + data[off + i + 1] +
++			       data[off + i + 2] + data[off + i + 3];
++		}
++		hbpp_put32(p + 12 + n, sum);
++
++		ret = xr_hbpp_send(mt, p, 16 + n, HBPP_ACK_WRITE);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++/*
 + * A blob: 30 01, the length in words less one, the address, a sum of those,
 + * then the payload in the same swapped halves and a 32 bit sum of its bytes.
 + * The same layout apple_z2 uses, except for the length.
@@ -410,6 +589,8 @@ index 000000000..a135843af
 +
 +	if (!len || len % 4)
 +		return -EINVAL;
++	if (mt->smc)
++		return xr_hbpp_write(mt, addr, data, len);
 +
 +	p[0] = 0x30;
 +	p[1] = 0x01;
@@ -444,6 +625,35 @@ index 000000000..a135843af
 +	return 0;
 +}
 +
++/*
++ * AppleHIDTransportBootloaderHBPP's requestCalibration: 1f 01, the script's
++ * delay, then the acknowledge, which is 49 69.
++ */
++#define HBPP_ACK_REQCAL		0x4969
++
++static int hbpp_reqcal(struct apple_mt *mt, u32 delay_ms)
++{
++	u16 ack;
++	int ret;
++
++	mt->tx[0] = 0x1f;
++	mt->tx[1] = 0x01;
++	ret = spi_write(mt->spi, mt->tx, 2);
++	if (ret)
++		return ret;
++	msleep(delay_ms);
++
++	ret = hbpp_ack(mt, &ack);
++	if (ret)
++		return ret;
++	if (ack != HBPP_ACK_REQCAL) {
++		dev_err(mt->dev, "calibration request: ack %04x\n", ack);
++		return -EIO;
++	}
++
++	return 0;
++}
++
 +/* 1e 33, the address, the mask, the value, and a sum of all three. */
 +static int hbpp_rmw(struct apple_mt *mt, u32 addr, u32 mask, u32 value,
 +		    bool check)
@@ -459,6 +669,9 @@ index 000000000..a135843af
 +	sum = hbpp_sum(mt->tx + 2, 12);
 +	mt->tx[14] = sum >> 8;
 +	mt->tx[15] = sum;
++
++	if (mt->smc && check)
++		return xr_hbpp_send(mt, mt->tx, 16, HBPP_ACK_RMW);
 +
 +	ret = spi_write(mt->spi, mt->tx, 16);
 +	if (ret)
@@ -530,9 +743,25 @@ index 000000000..a135843af
 +	if (pos != end)
 +		return -EINVAL;
 +
-+	mt->pkt = kmalloc(biggest + 14, GFP_KERNEL);
++	mt->pkt = kmalloc(max(biggest + 16, 32U), GFP_KERNEL);
 +	if (!mt->pkt)
 +		return -ENOMEM;
++
++	if (mt->smc) {
++		ret = xr_hbpp_detect(mt);
++		if (ret == -ENODEV) {
++			gpiod_set_value_cansleep(mt->reset, 1);
++			fsleep(10000);
++			gpiod_set_value_cansleep(mt->reset, 0);
++			msleep(30);
++			ret = xr_hbpp_detect(mt);
++		}
++		if (ret) {
++			kfree(mt->pkt);
++			mt->pkt = NULL;
++			return ret;
++		}
++	}
 +
 +	pos = fw->data + 12;
 +	for (i = 0; i < count && !ret; i++) {
@@ -549,6 +778,9 @@ index 000000000..a135843af
 +			      hbpp_rmw(mt, le32_to_cpu(op->addr),
 +				       le32_to_cpu(op->arg[0]), le32_to_cpu(op->arg[1]),
 +				       !(le16_to_cpu(op->flags) & MTFW_RMW_SKIP_CHECK));
++			break;
++		case MTFW_OP_REQCAL:
++			ret = hbpp_reqcal(mt, le32_to_cpu(op->addr));
 +			break;
 +		case MTFW_OP_POLL:
 +			ret = len < 20 ? -EINVAL :
@@ -582,9 +814,58 @@ index 000000000..a135843af
 +{
 +	u8 *pkt = mt->htx + HIDSPI_PAD;
 +
++	/* The XR's firmware wants 0xff clocked out while it talks. */
++	if (mt->smc) {
++		memset(mt->htx, 0xff, HIDSPI_XFER);
++		return;
++	}
++
 +	memset(mt->htx, 0, HIDSPI_XFER);
 +	pkt[0] = HIDSPI_NONE;
 +	put_unaligned_le16(crc16(0, pkt, HIDSPI_PKT - 2), pkt + HIDSPI_PKT - 2);
++}
++
++static bool hidspi_real(const u8 *pkt, bool crc_ok)
++{
++	return crc_ok && get_unaligned_le16(pkt + 6) <= HIDSPI_DATA &&
++	       (pkt[0] == 0x10 || pkt[0] == HIDSPI_READ || pkt[0] == HIDSPI_WRITE);
++}
++
++/*
++ * The XR's firmware wants every packet answered, in the same chip select
++ * window, or it sends the same one again and keeps its line low. Padding
++ * (0xdeadbeef) counts as answered.
++ */
++static int xr_hidspi_xfer(struct apple_mt *mt, struct spi_transfer *pkt_xfer,
++			  struct spi_transfer *status_xfer)
++{
++	u8 *pkt = mt->hrx + HIDSPI_PAD;
++	struct spi_message msg;
++	bool crc_ok = false, ok;
++	int ret;
++
++	spi_bus_lock(mt->spi->controller);
++	pkt_xfer->cs_change = 1;	/* last in its message: keep CS low */
++	spi_message_init_with_transfers(&msg, pkt_xfer, 1);
++	ret = spi_sync_locked(mt->spi, &msg);
++	if (!ret) {
++		crc_ok = crc16(0, pkt, HIDSPI_PKT - 2) ==
++			 get_unaligned_le16(pkt + HIDSPI_PKT - 2);
++		ok = crc_ok || get_unaligned_le32(mt->hrx) == 0xdeadbeef;
++		usleep_range(200, 250);
++		/* A bare word, no padding, unlike the status stage. */
++		put_unaligned_le32(ok ? HIDSPI_ACK : HIDSPI_NAK, mt->htx);
++		status_xfer->len = 4;
++		spi_message_init_with_transfers(&msg, status_xfer, 1);
++		ret = spi_sync_locked(mt->spi, &msg);
++	}
++	spi_bus_unlock(mt->spi->controller);
++	if (ret)
++		return ret;
++
++	usleep_range(250, 300);
++
++	return hidspi_real(pkt, crc_ok) ? pkt[0] : 0;
 +}
 +
 +/*
@@ -607,6 +888,9 @@ index 000000000..a135843af
 +	bool crc_ok, real;
 +	u16 len;
 +	int ret;
++
++	if (mt->smc)
++		return xr_hidspi_xfer(mt, &pkt_xfer, &status_xfer);
 +
 +	ret = spi_sync_transfer(mt->spi, &pkt_xfer, 1);
 +	if (ret)
@@ -759,11 +1043,19 @@ index 000000000..a135843af
 +
 +	gpiod_set_value_cansleep(mt->reset, 0);
 +	/* The chip pulls its interrupt line within a millisecond. */
-+	msleep(20);
++	msleep(mt->smc ? 30 : 20);
 +
 +	ret = apple_mt_boot(mt, fw);
-+	if (ret)
++	if (ret) {
 +		apple_mt_power_off(mt);
++		return ret;
++	}
++
++	/* HIDSPI is mode 0 on every board. */
++	if (mt->spi->mode != SPI_MODE_0) {
++		mt->spi->mode = SPI_MODE_0;
++		ret = spi_setup(mt->spi);
++	}
 +
 +	return ret;
 +}
@@ -786,7 +1078,7 @@ index 000000000..a135843af
 +	ret = apple_mt_start_once(mt, fw);
 +	if (ret) {
 +		msleep(200);
-+		ret = acorn_start(mt);
++		ret = mt->smc ? 0 : acorn_start(mt);
 +		if (!ret)
 +			ret = apple_mt_start_once(mt, fw);
 +	}
@@ -905,16 +1197,28 @@ index 000000000..a135843af
 +	if (IS_ERR(mt->reset))
 +		return PTR_ERR(mt->reset);
 +
-+	/*
-+	 * Non-posted, like everything else on this SoC: a posted write to
-+	 * PMGR is dropped without an error.
-+	 */
-+	mt->clk = ioremap_np(TOUCH_CLK, 4);
-+	if (!mt->clk)
-+		return -ENOMEM;
-+	ret = devm_add_action_or_reset(dev, apple_mt_unmap, mt->clk);
-+	if (ret)
-+		return ret;
++	np = of_parse_phandle(dev->of_node, "apple,smc", 0);
++	if (np) {
++		struct platform_device *pdev = of_find_device_by_node(np);
++
++		of_node_put(np);
++		mt->smc = pdev ? platform_get_drvdata(pdev) : NULL;
++		if (pdev)
++			put_device(&pdev->dev);
++		if (!mt->smc)
++			return -EPROBE_DEFER;
++	} else {
++		/*
++		 * Non-posted, like everything else on this SoC: a posted
++		 * write to PMGR is dropped without an error.
++		 */
++		mt->clk = ioremap_np(TOUCH_CLK, 4);
++		if (!mt->clk)
++			return -ENOMEM;
++		ret = devm_add_action_or_reset(dev, apple_mt_unmap, mt->clk);
++		if (ret)
++			return ret;
++	}
 +
 +	ret = of_property_read_u32(dev->of_node, "apple,pmu-addr", &addr);
 +	if (ret)
@@ -936,7 +1240,7 @@ index 000000000..a135843af
 +	if (ret)
 +		return ret;
 +
-+	ret = acorn_start(mt);
++	ret = mt->smc ? 0 : acorn_start(mt);
 +	if (!ret)
 +		ret = apple_mt_start(mt);
 +	if (ret)

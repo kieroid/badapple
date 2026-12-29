@@ -23,7 +23,7 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Boot, console, USB gadget | :white_check_mark: | :white_check_mark: |
 | NVMe boot with a menu, Nura | :white_check_mark: | untested |
 | Display, brightness | :white_check_mark: | framebuffer only |
-| Touch | :white_check_mark: | :heavy_minus_sign: |
+| Touch | :white_check_mark: | :white_check_mark: |
 | SMP, cpufreq, cpuidle, thermal | :white_check_mark: | untested |
 | Battery, buttons, poweroff, s2idle | :white_check_mark: | untested |
 | Wifi | :white_check_mark: | :white_check_mark: |
@@ -37,11 +37,13 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 ## Board differences
 
 The XR's display, touch and Bluetooth (over UART) are wired differently from
-the XS Max. Its LCD runs on the framebuffer iBoot sets up. Its wifi is a
-BCM4357 on the yodak island, `make bcmfw.cpio BOARD=n841` picks its firmware. Project Cascadia's `t8020-n841.dts` has them. Its barometer sits
-on the AOP SPI bus instead of I2C, and its modem wants 0x80000054 as the
-StartAck hardware config, the XS Max 0x80000051.
+the XS Max; Project Cascadia's `t8020-n841.dts` has them. Its LCD runs on the
+framebuffer iBoot sets up. Its wifi is a BCM4357 on the yodak island; with
+`BOARD=n841` the build picks its firmware. Touch is powered by the Chestnut
+display PMU (register 0x05 bit 4 only) and the SMC switches `rBK3` and `gP00`,
+and has the older bootloader in docs/touch.md. Its barometer sits on the AOP
+SPI bus instead of I2C, and its modem wants 0x80000054 as the StartAck
+hardware config, the XS Max 0x80000051.
 
-A few files are named after the XS Max board: the touch firmware
-`D331p_Multitouch.im4p`, the Plasma preset `apple,d331p.conf` and the
-PulseAudio profile `d331p.conf`.
+A few files are named after the XS Max board: the Plasma preset
+`apple,d331p.conf` and the PulseAudio profile `d331p.conf`.

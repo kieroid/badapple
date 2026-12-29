@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
  * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
- * console, USB gadget, framebuffer, wifi and the modem. The XR's LCD, touch
- * and UART Bluetooth are not done yet.
+ * console, USB gadget, framebuffer, touch, wifi and the modem. The XR's LCD
+ * driver and UART Bluetooth are not done yet.
  */
 
 /dts-v1/;
@@ -61,6 +61,31 @@
  */
 &ps_disp0_hilo {
 	/delete-property/ apple,always-on;
+};
+
+/*
+ * /arm-io/spi1/multi-touch. Power is the Chestnut display PMU at 0x27 on
+ * i2c2 (the touch bit only) and two SMC switches, see apple-mt-spi.
+ */
+&spi1 {
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "apple,t8020-multitouch";
+		reg = <0>;
+		/* Orchard's; the ADT says 10 MHz */
+		spi-max-frequency = <8000000>;
+		interrupts-extended = <&pinctrl_aop 19 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&pinctrl_ap 5 1>;
+		firmware-name = "apple/n841-mtfw.bin";
+		/* Hundredths of a millimetre, 828x1792 at 326 ppi. */
+		touchscreen-size-x = <6458>;
+		touchscreen-size-y = <13977>;
+		touchscreen-inverted-y;
+		apple,pmu-bus = <&i2c2>;
+		apple,pmu-addr = <0x27>;
+		apple,smc = <&smc>;
+	};
 };
 
 /* The display pipe drives the XS Max's OLED, not this LCD. */
