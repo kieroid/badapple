@@ -32,8 +32,8 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Bluetooth | :white_check_mark: | scans, pairing untested |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | OpenCL passes `cl-test`, GLES and Vulkan untested |
 | Audio: speakers, earpiece | :white_check_mark: | :white_check_mark: |
-| Microphone | :white_check_mark: | untested |
-| Barometer, compass, light, proximity, IMU | :white_check_mark: | :heavy_minus_sign: |
+| Microphone | :white_check_mark: | :white_check_mark: |
+| Barometer, compass, light, proximity, IMU | :white_check_mark: | :white_check_mark: |
 | Modem, restore mode only | :white_check_mark: | :white_check_mark: |
 | Haptics, camera, cellular, HDR | :x: | :x: |
 
@@ -56,7 +56,8 @@ Where the XR differs from the XS Max:
   phone, as audio does.
 - Audio: wired as on the XS Max. Needs a ticket for this phone, see
   docs/audio.md.
-- Sensors: the barometer sits on the AOP SPI bus instead of I2C.
+- Sensors: the barometer sits on the AOP SPI bus instead of I2C, chip select
+  AOP GPIO 16 next to the IMU's 14.
 - Modem: wants 0x80000054 as the StartAck hardware config, the XS Max
   0x80000051.
 

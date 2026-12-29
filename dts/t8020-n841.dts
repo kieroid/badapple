@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
  * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
- * console, USB gadget, framebuffer, touch, wifi, Bluetooth, audio and the
- * modem. The XR's LCD driver is not done yet.
+ * console, USB gadget, framebuffer, touch, wifi, Bluetooth, audio, GPU,
+ * sensors and the modem. The XR's LCD driver is not done yet.
  */
 
 /dts-v1/;
@@ -222,6 +222,11 @@
 &aop_i2c1 {
 	status = "okay";
 
+	magnetometer@e {
+		compatible = "alps,hscdtd602a";
+		reg = <0x0e>;
+	};
+
 	/* The bottom speaker amp. */
 	btm_amp: amp@40 {
 		compatible = "cirrus,cs35l27";
@@ -281,5 +286,42 @@
 		max-speed = <1500000>;
 		shutdown-gpios = <&smc_gpio 9 0>;
 		device-wakeup-gpios = <&pinctrl_ap 6 1>;
+	};
+};
+
+/* Light and proximity, as on the XS Max. */
+&aop_i2c0 {
+	status = "okay";
+
+	light-sensor@29 {
+		compatible = "apple,ct721";
+		reg = <0x29>;
+	};
+
+	proximity@58 {
+		compatible = "st,vl62l0";
+		reg = <0x58>;
+		proximity-near-level = <2000>;
+	};
+};
+
+/*
+ * The IMU and, unlike the XS Max, the barometer share AOP SPI. iBoot leaves
+ * both chip selects high: AOP GPIO 14 and 16.
+ */
+&aop_spi0 {
+	cs-gpios = <&pinctrl_aop 14 1>, <&pinctrl_aop 16 1>;
+	status = "okay";
+
+	imu@0 {
+		compatible = "bosch,bmi282";
+		reg = <0>;
+		spi-max-frequency = <8000000>;
+	};
+
+	pressure@1 {
+		compatible = "bosch,bmp284";
+		reg = <1>;
+		spi-max-frequency = <1000000>;
 	};
 };
