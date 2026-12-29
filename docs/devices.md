@@ -23,11 +23,10 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 |---|---|---|
 | Boot, console, USB gadget | :white_check_mark: | :white_check_mark: |
 | NVMe boot with a menu, Nura | :white_check_mark: | untested |
-| Display | :white_check_mark: | :white_check_mark: framebuffer |
-| Brightness, screen off | :white_check_mark: | :x: |
+| Display, brightness, screen off | :white_check_mark: | :white_check_mark: |
 | Touch | :white_check_mark: | :white_check_mark: |
-| SMP, cpufreq, cpuidle, thermal | :white_check_mark: | untested |
-| Battery, buttons, poweroff, s2idle | :white_check_mark: | untested |
+| SMP, cpufreq, cpuidle, thermal | :white_check_mark: | :white_check_mark: |
+| Battery, buttons, poweroff, s2idle | :white_check_mark: | :white_check_mark: |
 | Wifi | :white_check_mark: | firmware runs, no connection tried |
 | Bluetooth | :white_check_mark: | scans, pairing untested |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | OpenCL passes `cl-test`, GLES and Vulkan untested |
@@ -41,9 +40,9 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 
 Where the XR differs from the XS Max:
 
-- Display: the LCD runs on the framebuffer iBoot sets up. iBoot leaves
-  `disp0_hilo` off, so the DT does not mark it always-on. Brightness needs the
-  backlight chip, which is not done.
+- Display: an LCD with no panel driver. The pipe scans out as on the XS Max
+  without `disp0_hilo`, which iBoot leaves off. Brightness and blanking go
+  through the DWI backlight, see docs/display.md.
 - Wifi: a BCM4357 on the yodak island. With `BOARD=n841` the build picks its
   firmware.
 - Touch: powered by the Chestnut display PMU (register 0x05 bit 4 only) and

@@ -91,6 +91,19 @@ echo 2047 > /sys/class/backlight/230400000.dsi.0/brightness
 DCS 0x51, 11 bit level, 139 to 2047; iBoot leaves 740. The panel driver
 starts at 1023 and resends the level whenever the display turns on.
 
+### LCD phones
+
+The XR's LCD has no panel driver. Its two backlight controllers sit behind
+DWI at 0x23b200000, and mainline's `apple-dwi-bl` drives them through the
+command registers at +0x80, the T8015 layout. The level is 11 bit and reads
+back from the command register, so the driver starts at what iBoot left.
+`apple-h11p` takes a `backlight` instead of a `panel` and blanks by turning
+it off; the LCD gets no DSI commands.
+
+```sh
+echo 1023 > /sys/class/backlight/23b200080.backlight/brightness
+```
+
 ## Notch
 
 The panel has corner radius 117 and a notch from x 308 to 934, 90 high.

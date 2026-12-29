@@ -104,9 +104,21 @@
 	};
 };
 
-/* The display pipe drives the XS Max's OLED, not this LCD. */
+/*
+ * The pipe takes over iBoot's scanout as on the XS Max. The LCD needs no
+ * panel commands: blanking switches the backlight off. No hilo, see above.
+ */
 &disp0 {
-	status = "disabled";
+	power-domains = <&ps_disp0_busif>, <&ps_disp0_fe>, <&ps_disp0_be>,
+			<&ps_disp0_gp0>, <&ps_disp0_gp1>, <&ps_disp0_ppp>,
+			<&ps_mipi_dsi>;
+	/delete-property/ power-domain-names;
+	backlight = <&dwi_bl>;
+};
+
+/* /backlight in the ADT updates its two controllers through DWI. */
+&dwi_bl {
+	status = "okay";
 };
 
 /*
@@ -266,6 +278,11 @@
 		pinmux = <0x1001e>, <0x1001f>,
 			 <0x10020>, <0x10021>;
 	};
+};
+
+/* Like uart0: after s2idle it no longer reaches 0xf (0xa4f). */
+&ps_uart1 {
+	apple,always-on;
 };
 
 /* hci_bcm drives gP09 here, not the XS Max's hog. */

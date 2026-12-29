@@ -985,6 +985,17 @@
 		 * way the USB complex remap widget does. So the driver writes
 		 * physical addresses and no IOMMU is involved.
 		 */
+		/*
+		 * The LCD phones' backlight controllers, behind DWI at
+		 * 0x23b200000; the command registers sit 0x80 in, as on T8015.
+		 */
+		dwi_bl: backlight@23b200080 {
+			compatible = "apple,t8020-dwi-bl", "apple,dwi-bl";
+			reg = <0x2 0x3b200080 0x0 0x8>;
+			power-domains = <&ps_dwi>;
+			status = "disabled";
+		};
+
 		disp0: display-pipe@230000000 {
 			compatible = "apple,t8020-display-pipe";
 			reg = <0x2 0x30000000 0x0 0x200000>,

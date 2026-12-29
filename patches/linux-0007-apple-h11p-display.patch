@@ -78,10 +78,10 @@ index 48d30bf61..2fd47771f 100644
  obj-$(CONFIG_DRM_BOCHS)			+= bochs.o
 diff --git a/drivers/gpu/drm/tiny/apple-h11p.c b/drivers/gpu/drm/tiny/apple-h11p.c
 new file mode 100644
-index 000000000..a60dbc4d0
+index 000000000..024ffead7
 --- /dev/null
 +++ b/drivers/gpu/drm/tiny/apple-h11p.c
-@@ -0,0 +1,640 @@
+@@ -0,0 +1,654 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Apple H11P display pipe, as found on T8020
@@ -106,6 +106,7 @@ index 000000000..a60dbc4d0
 +#include <linux/of.h>
 +#include <linux/of_address.h>
 +#include <linux/platform_device.h>
++#include <linux/backlight.h>
 +#include <linux/pm_domain.h>
 +
 +#include <drm/clients/drm_client_setup.h>
@@ -192,6 +193,7 @@ index 000000000..a60dbc4d0
 +	void __iomem *read;
 +	void __iomem *write;
 +	struct drm_panel *panel;
++	struct backlight_device *backlight;
 +	/* high bits of the physical address the pipe is fetching from */
 +	u32 surface_hi;
 +	/* what the pipe was last told, so an unchanged flip writes nothing */
@@ -357,6 +359,7 @@ index 000000000..a60dbc4d0
 +	apple_h11p_scanout(h11p, true);
 +	apple_h11p_flip(h11p, plane_state);
 +	drm_panel_enable(h11p->panel);
++	backlight_enable(h11p->backlight);
 +	drm_crtc_vblank_on(&pipe->crtc);
 +	apple_h11p_send_event(pipe);
 +}
@@ -370,6 +373,7 @@ index 000000000..a60dbc4d0
 +	struct apple_h11p *h11p = to_h11p(pipe->crtc.dev);
 +
 +	drm_crtc_vblank_off(&pipe->crtc);
++	backlight_disable(h11p->backlight);
 +	drm_panel_disable(h11p->panel);
 +	apple_h11p_scanout(h11p, false);
 +}
@@ -589,11 +593,21 @@ index 000000000..a60dbc4d0
 +	if (IS_ERR(h11p))
 +		return PTR_ERR(h11p);
 +
++	/*
++	 * An OLED blanks with a DSI command to its panel, an LCD by turning
++	 * its backlight off. A board gives either or both.
++	 */
 +	np = of_parse_phandle(pdev->dev.of_node, "panel", 0);
-+	h11p->panel = of_drm_find_panel(np);
-+	of_node_put(np);
-+	if (IS_ERR(h11p->panel))
-+		return dev_err_probe(&pdev->dev, PTR_ERR(h11p->panel), "no panel\n");
++	if (np) {
++		h11p->panel = of_drm_find_panel(np);
++		of_node_put(np);
++		if (IS_ERR(h11p->panel))
++			return dev_err_probe(&pdev->dev, PTR_ERR(h11p->panel), "no panel\n");
++	}
++
++	h11p->backlight = devm_of_find_backlight(&pdev->dev);
++	if (IS_ERR(h11p->backlight))
++		return dev_err_probe(&pdev->dev, PTR_ERR(h11p->backlight), "no backlight\n");
 +
 +	drm = &h11p->drm;
 +	platform_set_drvdata(pdev, h11p);
