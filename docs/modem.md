@@ -2,8 +2,9 @@
 
 The baseband is an Intel XMM7560 (Apple calls it ICE18) on PCIe port 3,
 8086:7560, Gen2 x1. The wiring is shared across A12 phones. The modem boots
-from Linux and runs, but only in restore mode for now, and it stops about 5
-minutes later. No calls or data yet.
+from Linux and stays up when it gets the phone's own factory calibration.
+No calls or data yet: Apple's firmware turns AT off, so that needs an ARI
+client.
 
 ## Sideband
 
@@ -42,12 +43,12 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
 8. Packets `{u32 type, u32 len, payload}` from here. Start (1) from the
    modem, StartAck (2) `{2, 0x10, hwcfg, cookie, 0, 0}` with
    hwcfg = product | hardware config << 30, per board
-   ([devices.md](devices.md)). cookie is 0x52535452 ("RSTR") while the
-   modem has no NVM of its own, as iOS does during a restore.
+   ([devices.md](devices.md)). cookie is 0. Without calibration, 0x52535452
+   ("RSTR"), the restore cookie, keeps it alive for 5 minutes, see Runtime.
 9. Readfile (3) `{offset, length, name_len, name}`. ELFs go out raw. NVM files
    and `bbcfg.bin` go out as `{u32 1, u32 size}` + data. Without the header
-   Done says 0x119. Missing files (calib.nvm, prov.der, bbpac.der, also
-   absent on iOS) are the bare header `{1, 0}`.
+   Done says 0x119. A missing file is the bare header `{1, 0}`; only
+   bbpac.der is missing on iOS too.
 10. Done (4) with 0x100, DoneAck (5) `{5, 0}`. Stage goes to 0x600DF00D and
     iosm creates `wwan0`, AT and MBIM ports.
 
@@ -65,6 +66,13 @@ They are personalized and never go in this repo:
 - `bbticket.der`: the BasebandFirmware ticket from the same TSS answer.
 - `mrc.dat`: the modem's own DRAM training, 1024 bytes. Without it the first
   boot trains and the loader saves the result.
+- `calib.nvm` and `prov.der`: the factory calibration and provisioning. iOS
+  reads them from the FDR items `bbcl` (served whole) and `bbpv` in
+  `/private/var/hardware/FactoryData/System/Library/Caches/com.apple.factorydata/`,
+  named `<item>-0000005E-<SNUM>`. Wiping iOS loses them; only an iOS restore
+  fetches them again from Apple.
+- `static.nvm` and `dynamic.nvm`: the modem's settings. iOS keeps them in its
+  baseband volume; the NVM sync below pulls them from a running modem.
 
 ```sh
 make kernel
@@ -76,11 +84,11 @@ under `bb/` on port 8003, then run `go.sh` on the phone.
 
 ## Runtime
 
-Without the RSTR cookie the modem crashes about 90 ms after the run stage
-(0x8BADF00D, `[SEC] Device is virgin`). With it the modem stays up and the
-trace pipe streams the LTE and 3G stacks, then the link drops about 300 s
-after the run stage. Probably iOS answers something during a restore that
-Linux does not yet (the NVM sync of BBUpdater's file server).
+Without calibration the modem crashes about 90 ms after the run stage
+(0x8BADF00D, `[SEC] Device is virgin`). The RSTR cookie hides that, but the
+link then drops 300 s after the run stage, every time; probably a restore
+timeout. With `calib.nvm`, `prov.der`, the NVM files and cookie 0 it stays
+up, checked past 340 s on the XR.
 
 The firmware lists its channels as
 `ARI= USB2 PCIE0; AT= USIF1 USB0 PCIE2 RUE[0-1]`. There is no MBIM channel.
@@ -92,10 +100,27 @@ The firmware lists its channels as
 - `wwan0at0` takes writes and never answers. `wwan0at1` fails to open.
 - AT over ARI: `CsiIceAtExtReq` (group 0x3e, message 0x115), TLV 1 of 0xc0c
   bytes: the command in 0xc00 bytes, then u32 length, timeout in ms and 0.
-  In restore mode every command answers `AT interface is disabled`, because
-  the firmware's AT terminal (`/sioterm/rue/0`) is not running.
+  Every command answers `AT interface is disabled`, in restore mode and in
+  normal mode. The firmware's AT terminal is off, so data and calls need an
+  ARI client, like iOS's CommCenter.
 
 `tools/xr-modem/atari.py` sends AT commands this way.
+
+## NVM sync
+
+iOS saves the modem's NVM at shutdown over ARI, group 0x3e. The order
+matters: without the first message the snapshot never answers.
+
+| message | what |
+|---|---|
+| 0x10d | TLV 1 = 2, shutdown |
+| 0x106 | register, TLV 1 = 1 |
+| 0x107 | snapshot, answers status and the number of updates |
+| 0x109 | next update: an 80 byte `+FPI:` record, file id at 0x24 (1 static, 2 dynamic), size at 0x44 |
+| 0x104 | read 3072 bytes of it |
+| 0x108 | ack the update |
+
+`tools/xr-modem/nvmsync.py /dev/wwan0xmmrpc0 OUTDIR` does this.
 
 ## Resetting the modem
 
