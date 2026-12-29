@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
  * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
- * console, USB gadget, framebuffer, touch, wifi, audio and the modem. The
- * XR's LCD driver and UART Bluetooth are not done yet.
+ * console, USB gadget, framebuffer, touch, wifi, Bluetooth, audio and the
+ * modem. The XR's LCD driver is not done yet.
  */
 
 /dts-v1/;
@@ -22,6 +22,8 @@
 		wifi0 = &wifi0;
 		/* m1n1 finds SIO by this alias. */
 		sio = &sio;
+		/* m1n1 fills the Bluetooth address through it. */
+		bluetooth0 = &bluetooth0;
 	};
 
 	chosen {
@@ -244,4 +246,38 @@
 
 &ps_uart_p {
 	apple,always-on;
+};
+
+/*
+ * Bluetooth, /arm-io/uart1/bluetooth in the ADT: the BCM4357 on UART1,
+ * powered by SMC GPIO 9 ("gP09"), woken by AP GPIO 6. The ADT names
+ * TX (30) and RTS (32); iBoot muxes 31 and 33 the same way, RX and CTS.
+ */
+&pinctrl_ap {
+	/* (function << 16) | pin */
+	bt_uart1_pins: bt-uart1-pins {
+		pinmux = <0x1001e>, <0x1001f>,
+			 <0x10020>, <0x10021>;
+	};
+};
+
+/* hci_bcm drives gP09 here, not the XS Max's hog. */
+&smc_gpio {
+	/delete-node/ bt-power-hog;
+};
+
+&serial1 {
+	pinctrl-0 = <&bt_uart1_pins>;
+	pinctrl-names = "default";
+	uart-has-rtscts;
+	status = "okay";
+
+	bluetooth0: bluetooth {
+		compatible = "brcm,bcm4357-bt";
+		local-bd-address = [00 00 00 00 00 00]; /* To be filled by loader */
+		/* iOS runs 3 Mbaud; from the 24 MHz reference the UART tops out here. */
+		max-speed = <1500000>;
+		shutdown-gpios = <&smc_gpio 9 0>;
+		device-wakeup-gpios = <&pinctrl_ap 6 1>;
+	};
 };

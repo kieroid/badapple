@@ -8,9 +8,15 @@ usage: bcmfw.py <ios root> <output dir> [board]
 
 The XS Max (d331p, the default) has a BCM4377 B2 on the genie island, the XR
 (n841) a BCM4357 B1 on yodak, going by /arm-io/wlan module-instance and the
-PCI revision. The XR's Bluetooth is on UART and not handled here. Each
-file keeps its region, module, vendor and version in its new name, so the
-driver picks the right one from the OTP and the antenna SKU m1n1 passes on.
+PCI revision. Each wifi file keeps its region, module, vendor and version
+in its new name, so the driver picks the right one from the OTP and the
+antenna SKU m1n1 passes on.
+
+The XR's Bluetooth is on UART. Its patchram is not a file but sits inside
+usr/sbin/BlueTool, one per module vendor. hci_bcm asks for one file per
+board, so this takes the USI build: the module our XR has. A Murata XR gets
+the USI config block too; shortcut: pick by the wifi OTP's vendor once a
+Murata XR turns up.
 """
 
 import pathlib
@@ -18,10 +24,11 @@ import re
 import shutil
 import sys
 
-# board: wifi firmware dir, island, brcmfmac name, Bluetooth on PCIe
+# board: wifi firmware dir, island, brcmfmac name, Bluetooth on PCIe or the
+# name of the UART patchram in BlueTool
 BOARDS = {
     "d331p": ("C-4377__s-B2", "geniek", "brcmfmac4377b3-pcie", True),
-    "n841": ("C-4357__s-B1", "yodak", "brcmfmac4357-pcie", False),
+    "n841": ("C-4357__s-B1", "yodak", "brcmfmac4357-pcie", b"BCM4357B1 Olympic Yoda-K_US USI"),
 }
 
 if len(sys.argv) not in (3, 4):
@@ -48,7 +55,7 @@ for f in (root / WLAN).iterdir():
     if m:
         shutil.copy(f, out / f"{wifi}-{m[2]}-{m[3]}-{m[4]}{m[1] or ''}.txt")
 
-for f in (root / BT).iterdir() if HAS_BT else ():
+for f in (root / BT).iterdir() if HAS_BT is True else ():
     # BCM4377B2_..._PCIE_Genie_OS_MUR_....bin -> brcmbt4377b2-apple,geniek-m.bin
     m = re.fullmatch(r"BCM4377B2_.*PCIE_Genie_OS_(MUR|USI)_\d+\.bin", f.name)
     if m:
@@ -58,3 +65,21 @@ for f in (root / BT).iterdir() if HAS_BT else ():
     m = re.fullmatch(r"BCM4377B2_CRBv1_Genie_OS_(MUR|USI)_K_NA_\d+\.ptb", f.name)
     if m:
         shutil.copy(f, out / f"{bt}-{m[1][0].lower()}.ptb")
+
+
+def hcd(tool, name):
+    """The patchram holding name: the first run of Write RAM (4c fc) records
+    that chains over name and ends in Launch RAM (4e fc)."""
+    at = tool.index(name)
+    for start in range(max(0, at - 300000), at):
+        p = start
+        while tool[p] == 0x4C and tool[p + 1] == 0xFC:
+            p += 3 + tool[p + 2]
+        if p > at and tool[p:p + 2] == b"\x4e\xfc":
+            return tool[start:p + 3 + tool[p + 2]]
+    sys.exit("bcmfw.py: no patchram around " + name.decode())
+
+if isinstance(HAS_BT, bytes):
+    tool = (root / "usr/sbin/BlueTool").read_bytes()
+    # hci_bcm wants brcm/BCM.<board compatible>.hcd for a chip btbcm can't name.
+    (out / f"BCM.apple,{sys.argv[3]}.hcd").write_bytes(hcd(tool, HAS_BT))

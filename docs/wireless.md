@@ -48,3 +48,17 @@ fills in MAC addresses, antenna SKU and calibration.
 Bluetooth works, pairing included.
 
 Reading the Bluetooth BARs after a failed probe takes the phone down.
+
+## Bluetooth on UART
+
+Phones with a BCM4357 put Bluetooth on UART1 instead, driven by `hci_bcm`
+(`linux-0033`). `gP09` is then its `shutdown-gpios`, not a hog.
+
+- The patchram is not a file. `tools/bcmfw.py` cuts it out of
+  `usr/sbin/BlueTool`, which holds one per board and module vendor.
+- iOS runs the link at 3 Mbaud. From the 24 MHz reference clock the UART
+  only reaches 1.5 Mbaud, so that is `max-speed`. At 3 Mbaud the chip and
+  the UART disagree and every frame after the switch is garbage.
+- `linux-0033` adds the chip's placeholder address, `43:47:b1:00:1f:ac`, to
+  the ones `btbcm` replaces with `local-bd-address` from m1n1.
+- `BT_WAKE` is driven active low, going by the ADT's GPIO flags.

@@ -27,7 +27,7 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | SMP, cpufreq, cpuidle, thermal | :white_check_mark: | untested |
 | Battery, buttons, poweroff, s2idle | :white_check_mark: | untested |
 | Wifi | :white_check_mark: | :white_check_mark: |
-| Bluetooth | :white_check_mark: | :heavy_minus_sign: |
+| Bluetooth | :white_check_mark: | :white_check_mark: |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | untested |
 | Audio: speakers, earpiece, mic | :white_check_mark: | :white_check_mark: |
 | Barometer, compass, light, proximity, IMU | :white_check_mark: | :heavy_minus_sign: |
@@ -41,7 +41,9 @@ the XS Max; Project Cascadia's `t8020-n841.dts` has them. Its LCD runs on the
 framebuffer iBoot sets up. Its wifi is a BCM4357 on the yodak island; with
 `BOARD=n841` the build picks its firmware. Touch is powered by the Chestnut
 display PMU (register 0x05 bit 4 only) and the SMC switches `rBK3` and `gP00`,
-and has the older bootloader in docs/touch.md. Its barometer sits on the AOP
+and has the older bootloader in docs/touch.md. Its Bluetooth uses the USI
+patchram, the module ours has; a Murata XR loads it too, with USI's config
+block, which may not suit its radio (untested). Its barometer sits on the AOP
 SPI bus instead of I2C, and its modem wants 0x80000054 as the StartAck
 hardware config, the XS Max 0x80000051.
 
