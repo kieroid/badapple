@@ -22,6 +22,12 @@ MCA DMA goes through SIO, not ADMAC. Its firmware needs the TSS ticket, see
 interrupt path, so `ps_audio`, `ps_spi_p` and `ps_uart_p` stay on (found by
 dr1408 for Project Cascadia).
 
+Use the 16.6.1 SIO firmware even when the ticket is for a newer iOS: iBoot
+does not check its digest, and newer SIO firmware crashes on the first stream
+(a write fault in SIO). `make ticket` only reads the manifest, so a zip
+holding `BuildManifest.plist`, `Restore.plist` and empty files for the paths
+it lists is enough.
+
 ## MCA
 
 Cluster registers as on M1, 0x800 apart. The selector fields, from iOS

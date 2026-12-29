@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0+ OR MIT
 /*
  * Apple iPhone XR, N841AP, iPhone11,8. Board file on badapple's t8020.dtsi:
- * console, USB gadget, framebuffer, touch, wifi and the modem. The XR's LCD
- * driver and UART Bluetooth are not done yet.
+ * console, USB gadget, framebuffer, touch, wifi, audio and the modem. The
+ * XR's LCD driver and UART Bluetooth are not done yet.
  */
 
 /dts-v1/;
@@ -20,6 +20,8 @@
 		ausbphy0 = &ausbphy0;
 		/* m1n1 fills the MAC address and antenna SKU through it. */
 		wifi0 = &wifi0;
+		/* m1n1 finds SIO by this alias. */
+		sio = &sio;
 	};
 
 	chosen {
@@ -47,6 +49,16 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
+	};
+
+	/* Wired as on the XS Max, the ADT's audio nodes are the same. */
+	sound {
+		compatible = "apple,d331p-audio";
+		apple,mca = <&mca>;
+		apple,codec = <&codec>;
+		apple,amp = <&amp>, <&btm_amp>;
+		codec-reset-gpios = <&pinctrl_aop 20 1>;
+		amp-reset-gpios = <&pinctrl_ap 136 1>, <&pinctrl_aop 15 1>;
 	};
 };
 
@@ -185,4 +197,51 @@
 			};
 		};
 	};
+};
+
+/* The CS42L75 codec. */
+&spi3 {
+	status = "okay";
+
+	codec: codec@0 {
+		compatible = "cirrus,cs42l75";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+	};
+};
+
+/* 12 MHz MCLKs: pin0 for the codec, pin2 for the amp's PLL. */
+&mca {
+	apple,mclk-out = <0 0 12000000>, <2 2 12000000>;
+};
+
+&aop_i2c1 {
+	status = "okay";
+
+	/* The bottom speaker amp. */
+	btm_amp: amp@40 {
+		compatible = "cirrus,cs35l27";
+		reg = <0x40>;
+	};
+};
+
+/* The earpiece amp. */
+&i2c2 {
+	amp: amp@40 {
+		compatible = "cirrus,cs35l27";
+		reg = <0x40>;
+	};
+};
+
+/* SIO firmware touches these shims from its interrupt path, see d331p. */
+&ps_audio {
+	apple,always-on;
+};
+
+&ps_spi_p {
+	apple,always-on;
+};
+
+&ps_uart_p {
+	apple,always-on;
 };

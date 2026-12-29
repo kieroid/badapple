@@ -29,7 +29,7 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Wifi | :white_check_mark: | :white_check_mark: |
 | Bluetooth | :white_check_mark: | :heavy_minus_sign: |
 | GPU: GLES 3.0, Vulkan, OpenCL | :white_check_mark: | untested |
-| Audio: speakers, earpiece, mic | :white_check_mark: | :heavy_minus_sign: |
+| Audio: speakers, earpiece, mic | :white_check_mark: | :white_check_mark: |
 | Barometer, compass, light, proximity, IMU | :white_check_mark: | :heavy_minus_sign: |
 | Modem, restore mode only | :white_check_mark: | :white_check_mark: |
 | Haptics, camera, cellular, HDR | :x: | :x: |
