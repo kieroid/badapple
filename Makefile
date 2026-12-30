@@ -273,9 +273,11 @@ $(KERNELCACHE): $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
 BOOT_PART := 65f10032-02c6-4a7b-8623-373969fc66c4
 bootbin: $(IBOOT)/boot.bin $(IBOOT)/kernelcache-chainload.img4
 
-# hl_rd=nvme: the initramfs switches to Nura on nvme0n1p2.
+# hl_rd=nvme: the initramfs switches to Nura on nvme0n1p2. badapple.telnet
+# starts the root shell tools/tsh.py uses; NURA_ARGS= leaves it off.
+NURA_ARGS ?= badapple.telnet
 $(IBOOT)/boot.bin: $(M1N1) $(DTB) $(IMAGE) $(BOOT_INITRAMFS) FORCE | $(IBOOT)
-	$(call payload,$(M1N1_SRC)/build/m1n1.bin,$(BOOTARGS) hl_rd=nvme) > $@
+	$(call payload,$(M1N1_SRC)/build/m1n1.bin,$(BOOTARGS) hl_rd=nvme $(NURA_ARGS)) > $@
 
 $(IBOOT)/kernelcache-chainload.img4: $(M1N1) FORCE | $(IBOOT)
 	{ cat $(M1N1); echo 'chainload=$(BOOT_PART);*'; } > $(IBOOT)/chainload.macho

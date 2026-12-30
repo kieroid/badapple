@@ -34,6 +34,7 @@ wget -q -O - $H/rootfs.tar | tar x -C /mnt/r
 if [ -s /tmp/harvest/SHA256SUMS ]; then
 	mkdir -p /mnt/r/var/lib/harvest
 	cp /tmp/harvest/* /mnt/r/var/lib/harvest/
+	chmod 700 /mnt/r/var/lib/harvest	# personal, root only
 fi
 umount /mnt/r
 mkdir -p /mnt/b && mount /dev/nvme0n1p1 /mnt/b

@@ -70,10 +70,12 @@ for f in (root / BT).iterdir() if HAS_BT is True else ():
 def hcd(tool, name):
     """The patchram holding name: the first run of Write RAM (4c fc) records
     that chains over name and ends in Launch RAM (4e fc)."""
-    at = tool.index(name)
+    at = tool.find(name)
+    if at < 0:
+        sys.exit("bcmfw.py: no " + name.decode() + " in BlueTool")
     for start in range(max(0, at - 300000), at):
         p = start
-        while tool[p] == 0x4C and tool[p + 1] == 0xFC:
+        while p + 2 < len(tool) and tool[p] == 0x4C and tool[p + 1] == 0xFC:
             p += 3 + tool[p + 2]
         if p > at and tool[p:p + 2] == b"\x4e\xfc":
             return tool[start:p + 3 + tool[p + 2]]

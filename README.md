@@ -85,6 +85,10 @@ XS Max only for now. The installer refuses other phones.
    make install
    ```
 
+   Nura gets a root shell on the USB link with no password, for
+   `tools/tsh.py`. Anyone with a cable can use it. For a phone you carry
+   around, install with `make install NURA_ARGS=` to leave it off.
+
 3. Later boots, from the PC after usbliter8:
 
    ```sh
