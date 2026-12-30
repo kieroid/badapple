@@ -4,6 +4,10 @@ Mainline Linux on Apple A12 (T8020) phones. It boots from DFU after the
 usbliter8 exploit, and can run [Nura](https://nura.eco) (formerly
 postmarketOS) with Plasma Mobile off the internal NVMe.
 
+> [!NOTE]
+> This work is moving into [Orchard Linux](https://github.com/OrchardLinux),
+> which runs Linux on Apple's A5 to A13 devices. New work happens there.
+
 | [**Device status**](docs/devices.md) | [**Docs**](docs/README.md) | [**Dependencies**](docs/dependencies.md) | [**Credits**](NOTICES.md) |
 |:---:|:---:|:---:|:---:|
 
