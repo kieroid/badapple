@@ -33,7 +33,7 @@ iPad mini 5, iPad Air 3) don't have a device tree yet.
 | Audio: speakers, earpiece | :white_check_mark: | :white_check_mark: |
 | Microphone | :white_check_mark: | :white_check_mark: |
 | Barometer, compass, light, proximity, IMU | :white_check_mark: | :white_check_mark: |
-| Modem boots, no calls or data | 5 minutes, no calibration | :white_check_mark: |
+| Modem boots, no calls or data | :white_check_mark: | :white_check_mark: |
 | Haptics, camera, cellular, HDR | :x: | :x: |
 
 ## Board differences

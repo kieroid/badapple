@@ -36,6 +36,9 @@ Apple's firmware comes out of your own IPSW at build time and never leaves
   `drivers/cpuidle/cpuidle-apple.c`
   ([AsahiLinux/linux](https://github.com/AsahiLinux/linux), GPL-2.0 OR MIT)
   with the A12 added.
+- `patches/linux/linux-0034-iosm-startup-timer.patch` is BLT's iosm fix from
+  [Orchard Linux](https://github.com/OrchardLinux/linux) (3376d2c9dc23),
+  GPL-2.0, with its original author and message.
 - The order `tools/iboot-boot.sh` sends images in comes from
   [HoolockLinux/remote_boot](https://github.com/HoolockLinux/remote_boot)
   (BSD-3-Clause).
@@ -55,7 +58,7 @@ Beyond the code above, their findings saved a lot of time:
   and iPads, and the base of this tree.
 - [Orchard Linux](https://github.com/OrchardLinux), Linux on the XR. Its
   touch and Bluetooth bring-up is cited in the XR's device tree and the touch
-  driver.
+  driver. Its notes found why the modem died after 5 minutes (L1.2).
 
 ## Ours
 

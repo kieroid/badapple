@@ -1,0 +1,236 @@
+From: BLT <35043067+BLTs-Ice@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:05:42 +0300
+Subject: [PATCH] net: wwan: iosm: Stop the startup timer once the IPC is
+ running
+
+The startup timer polls a modem which was found in its boot ROM until the
+firmware runs, and stops when the IPC state is INIT. A modem which the
+host boots passes INIT in the PSI phase already. When its firmware runs,
+the state is RUNNING, and the timer never stops.
+
+All timers share hrtimer_period. The startup timer restarts itself with
+the period which another timer stored there last. That is 1.9 ms after
+uplink traffic and 500 us after a full downlink ring. From then on it
+wakes the CPU 500 to 2000 times per second and reads the IPC state from
+the modem twice each time, for as long as the modem is used.
+
+This prevents deep idle states. It also turns any loss of the link into a
+register read on a dead link within milliseconds, which ends in an SError
+on some hosts, see commit ed6b6cd6a279 ("net: wwan: iosm: quiesce timers
+and tasklet across system suspend").
+
+Stop the timer when the IPC is running already, and give the startup
+timer its own period. The other timers have fixed periods, so pass these
+directly.
+
+Fixes: 8d9be0634181 ("net: wwan: iosm: transport layer support for fw flashing/cd")
+Assisted-by: LLM
+Signed-off-by: BLT <35043067+BLTs-Ice@users.noreply.github.com>
+---
+Ported to badapple from OrchardLinux/linux 3376d2c9dc23.
+
+diff --git a/drivers/net/wwan/iosm/iosm_ipc_imem.c b/drivers/net/wwan/iosm/iosm_ipc_imem.c
+--- a/drivers/net/wwan/iosm/iosm_ipc_imem.c
++++ b/drivers/net/wwan/iosm/iosm_ipc_imem.c
+@@ -82,14 +82,10 @@
+ 		ipc_protocol_doorbell_trigger(ipc_imem->ipc_protocol,
+ 					      IPC_HP_DL_PROCESS);
+ 
+-	if (retry_allocation) {
+-		ipc_imem->hrtimer_period =
+-		ktime_set(0, IPC_TD_ALLOC_TIMER_PERIOD_MS * 1000 * 1000ULL);
+-		if (!hrtimer_active(&ipc_imem->td_alloc_timer))
+-			hrtimer_start(&ipc_imem->td_alloc_timer,
+-				      ipc_imem->hrtimer_period,
+-				      HRTIMER_MODE_REL);
+-	}
++	if (retry_allocation && !hrtimer_active(&ipc_imem->td_alloc_timer))
++		hrtimer_start(&ipc_imem->td_alloc_timer,
++			      ms_to_ktime(IPC_TD_ALLOC_TIMER_PERIOD_MS),
++			      HRTIMER_MODE_REL);
+ 	return 0;
+ }
+ 
+@@ -195,14 +191,10 @@
+ 		return;
+ 	}
+ 
+-	if (!hrtimer_active(&ipc_imem->tdupdate_timer)) {
+-		ipc_imem->hrtimer_period =
+-		ktime_set(0, TD_UPDATE_DEFAULT_TIMEOUT_USEC * 1000ULL);
+-		if (!hrtimer_active(&ipc_imem->tdupdate_timer))
+-			hrtimer_start(&ipc_imem->tdupdate_timer,
+-				      ipc_imem->hrtimer_period,
+-				      HRTIMER_MODE_REL);
+-	}
++	if (!hrtimer_active(&ipc_imem->tdupdate_timer))
++		hrtimer_start(&ipc_imem->tdupdate_timer,
++			      us_to_ktime(TD_UPDATE_DEFAULT_TIMEOUT_USEC),
++			      HRTIMER_MODE_REL);
+ }
+ 
+ void ipc_imem_hrtimer_stop(struct hrtimer *hr_timer)
+@@ -217,13 +209,10 @@
+  */
+ void ipc_imem_adb_timer_start(struct iosm_imem *ipc_imem)
+ {
+-	if (!hrtimer_active(&ipc_imem->adb_timer)) {
+-		ipc_imem->hrtimer_period =
+-			ktime_set(0, IOSM_AGGR_MUX_ADB_FINISH_TIMEOUT_NSEC);
++	if (!hrtimer_active(&ipc_imem->adb_timer))
+ 		hrtimer_start(&ipc_imem->adb_timer,
+-			      ipc_imem->hrtimer_period,
++			      ns_to_ktime(IOSM_AGGR_MUX_ADB_FINISH_TIMEOUT_NSEC),
+ 			      HRTIMER_MODE_REL);
+-	}
+ }
+ 
+ bool ipc_imem_ul_write_td(struct iosm_imem *ipc_imem)
+@@ -397,12 +386,10 @@
+ 	 * Start Fast update timer only for IP channel if all the TDs were
+ 	 * used in last process.
+ 	 */
+-	if (processed && (processed_td_cnt == pipe->nr_of_entries - 1)) {
+-		ipc_imem->hrtimer_period =
+-		ktime_set(0, FORCE_UPDATE_DEFAULT_TIMEOUT_USEC * 1000ULL);
++	if (processed && (processed_td_cnt == pipe->nr_of_entries - 1))
+ 		hrtimer_start(&ipc_imem->fast_update_timer,
+-			      ipc_imem->hrtimer_period, HRTIMER_MODE_REL);
+-	}
++			      us_to_ktime(FORCE_UPDATE_DEFAULT_TIMEOUT_USEC),
++			      HRTIMER_MODE_REL);
+ 
+ 	if (ipc_imem->app_notify_dl_pend)
+ 		complete(&ipc_imem->dl_pend_sem);
+@@ -506,21 +493,22 @@
+ 	if (ipc_imem_phase_update(ipc_imem) != IPC_P_RUN)
+ 		return -EIO;
+ 
+-	if (ipc_mmio_get_ipc_state(ipc_imem->mmio) ==
+-	    IPC_MEM_DEVICE_IPC_UNINIT) {
++	switch (ipc_mmio_get_ipc_state(ipc_imem->mmio)) {
++	case IPC_MEM_DEVICE_IPC_UNINIT:
+ 		ipc_imem->ipc_requested_state = IPC_MEM_DEVICE_IPC_INIT;
+ 
+ 		ipc_doorbell_fire(ipc_imem->pcie, IPC_DOORBELL_IRQ_IPC,
+ 				  IPC_MEM_DEVICE_IPC_INIT);
+ 
+-		ipc_imem->hrtimer_period = ktime_set(0, 100 * 1000UL * 1000ULL);
+ 		/* reduce period to 100 ms to check for mmio init state */
++		ipc_imem->startup_timer_period = ms_to_ktime(100);
+ 		if (!hrtimer_active(&ipc_imem->startup_timer))
+ 			hrtimer_start(&ipc_imem->startup_timer,
+-				      ipc_imem->hrtimer_period,
++				      ipc_imem->startup_timer_period,
+ 				      HRTIMER_MODE_REL);
+-	} else if (ipc_mmio_get_ipc_state(ipc_imem->mmio) ==
+-		   IPC_MEM_DEVICE_IPC_INIT) {
++		break;
++
++	case IPC_MEM_DEVICE_IPC_INIT:
+ 		/* Startup complete  - disable timer */
+ 		ipc_imem_hrtimer_stop(&ipc_imem->startup_timer);
+ 
+@@ -529,6 +517,17 @@
+ 		ipc_imem->ipc_requested_state = IPC_MEM_DEVICE_IPC_RUNNING;
+ 		ipc_doorbell_fire(ipc_imem->pcie, IPC_DOORBELL_IRQ_IPC,
+ 				  IPC_MEM_DEVICE_IPC_RUNNING);
++		break;
++
++	case IPC_MEM_DEVICE_IPC_RUNNING:
++		/* A modem booted by the host sets up the IPC for its boot
++		 * loader and keeps it. There is nothing left to wait for.
++		 */
++		ipc_imem_hrtimer_stop(&ipc_imem->startup_timer);
++		break;
++
++	default:
++		break;
+ 	}
+ 
+ 	return 0;
+@@ -540,9 +539,9 @@
+ 	struct iosm_imem *ipc_imem =
+ 		container_of(hr_timer, struct iosm_imem, startup_timer);
+ 
+-	if (ktime_to_ns(ipc_imem->hrtimer_period)) {
++	if (ktime_to_ns(ipc_imem->startup_timer_period)) {
+ 		hrtimer_forward_now(&ipc_imem->startup_timer,
+-				    ipc_imem->hrtimer_period);
++				    ipc_imem->startup_timer_period);
+ 		result = HRTIMER_RESTART;
+ 	}
+ 
+@@ -805,14 +804,10 @@
+ 	ul_pending |= ipc_imem_ul_write_td(ipc_imem);
+ 
+ 	/* if UL data is pending restart TD update timer */
+-	if (ul_pending) {
+-		ipc_imem->hrtimer_period =
+-		ktime_set(0, TD_UPDATE_DEFAULT_TIMEOUT_USEC * 1000ULL);
+-		if (!hrtimer_active(&ipc_imem->tdupdate_timer))
+-			hrtimer_start(&ipc_imem->tdupdate_timer,
+-				      ipc_imem->hrtimer_period,
+-				      HRTIMER_MODE_REL);
+-	}
++	if (ul_pending && !hrtimer_active(&ipc_imem->tdupdate_timer))
++		hrtimer_start(&ipc_imem->tdupdate_timer,
++			      us_to_ktime(TD_UPDATE_DEFAULT_TIMEOUT_USEC),
++			      HRTIMER_MODE_REL);
+ 
+ 	/* If CP has executed the transition
+ 	 * from IPC_INIT to IPC_RUNNING in the PSI
+@@ -828,14 +823,10 @@
+ 	/* Reset the expected CP state. */
+ 	ipc_imem->ipc_requested_state = IPC_MEM_DEVICE_IPC_DONT_CARE;
+ 
+-	if (retry_allocation) {
+-		ipc_imem->hrtimer_period =
+-		ktime_set(0, IPC_TD_ALLOC_TIMER_PERIOD_MS * 1000 * 1000ULL);
+-		if (!hrtimer_active(&ipc_imem->td_alloc_timer))
+-			hrtimer_start(&ipc_imem->td_alloc_timer,
+-				      ipc_imem->hrtimer_period,
+-				      HRTIMER_MODE_REL);
+-	}
++	if (retry_allocation && !hrtimer_active(&ipc_imem->td_alloc_timer))
++		hrtimer_start(&ipc_imem->td_alloc_timer,
++			      ms_to_ktime(IPC_TD_ALLOC_TIMER_PERIOD_MS),
++			      HRTIMER_MODE_REL);
+ }
+ 
+ /* Callback by tasklet for handling interrupt events. */
+@@ -1337,11 +1328,11 @@
+ 	/* Either CP shall be in the power off or power on phase. */
+ 	switch (phase) {
+ 	case IPC_P_ROM:
+-		ipc_imem->hrtimer_period = ktime_set(0, 1000 * 1000 * 1000ULL);
++		ipc_imem->startup_timer_period = ms_to_ktime(1000);
+ 		/* poll execution stage (for delayed start, e.g. NAND) */
+ 		if (!hrtimer_active(&ipc_imem->startup_timer))
+ 			hrtimer_start(&ipc_imem->startup_timer,
+-				      ipc_imem->hrtimer_period,
++				      ipc_imem->startup_timer_period,
+ 				      HRTIMER_MODE_REL);
+ 		return 0;
+ 
+diff --git a/drivers/net/wwan/iosm/iosm_ipc_imem.h b/drivers/net/wwan/iosm/iosm_ipc_imem.h
+--- a/drivers/net/wwan/iosm/iosm_ipc_imem.h
++++ b/drivers/net/wwan/iosm/iosm_ipc_imem.h
+@@ -300,7 +300,7 @@
+  * @ipc_status:			local ipc_status
+  * @nr_of_channels:		number of configured channels
+  * @startup_timer:		startup timer for NAND support.
+- * @hrtimer_period:		Hr timer period
++ * @startup_timer_period:	Period of the startup timer
+  * @tdupdate_timer:		Delay the TD update doorbell.
+  * @fast_update_timer:		forced head pointer update delay timer.
+  * @td_alloc_timer:		Timer for DL pipe TD allocation retry
+@@ -349,7 +349,7 @@
+ 	u32 ipc_status;
+ 	u32 nr_of_channels;
+ 	struct hrtimer startup_timer;
+-	ktime_t hrtimer_period;
++	ktime_t startup_timer_period;
+ 	struct hrtimer tdupdate_timer;
+ 	struct hrtimer fast_update_timer;
+ 	struct hrtimer td_alloc_timer;

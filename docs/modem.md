@@ -2,7 +2,7 @@
 
 The baseband is an Intel XMM7560 (Apple calls it ICE18) on PCIe port 3,
 8086:7560, Gen2 x1. The wiring is shared across A12 phones. The modem boots
-from Linux and stays up when it gets the phone's own factory calibration.
+from Linux and stays up.
 No calls or data yet. Apple's firmware turns AT off, so that needs an ARI
 client.
 
@@ -45,7 +45,7 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
    modem, StartAck (2) `{2, 0x10, hwcfg, cookie, 0, 0}` with
    hwcfg = product | hardware config << 30, per board
    ([devices.md](devices.md)). cookie is 0. Without calibration, 0x52535452
-   ("RSTR"), the restore cookie, keeps it alive for 5 minutes, see Runtime.
+   ("RSTR"), the restore cookie, hides the crash, see Runtime.
 9. Readfile (3) `{offset, length, name_len, name}`. ELFs go out raw. NVM files
    and `bbcfg.bin` go out as `{u32 1, u32 size}` + data. Without the header
    Done says 0x119. A missing file is the bare header `{1, 0}`. Only
@@ -84,10 +84,10 @@ make kernel
 make -C build/linux LLVM=1 ARCH=arm64 -j$(nproc) modules   # iosm.ko
 ```
 
-Put `iosm.ko` (from `build/linux/drivers/net/wwan/iosm/`),
-`tools/xr-modem/go.sh` and `bbload.sh`, a `bb.list` and the files it names
-under `bb/` in `build/modem`. Keep them under `build/`, which git ignores,
-since the `bb/` files are personal. Then, from a fresh boot:
+`tools/xr-modem/bundle.sh build/harvest-<serial>` fills `build/modem` with
+`iosm.ko`, `go.sh`, `bbload.sh`, a `bb.list` and the files it names under
+`bb/`, from what `make install` saved. Keep them under `build/`, which git
+ignores, since the `bb/` files are personal. Then, from a fresh boot:
 
 ```sh
 python3 -m http.server 8003 --bind 172.16.42.2 -d build/modem &
@@ -97,10 +97,21 @@ tools/tsh.py "wget -qO- http://172.16.42.2:8003/go.sh | sh"
 ## Runtime
 
 Without calibration the modem crashes about 90 ms after the run stage
-(0x8BADF00D, `[SEC] Device is virgin`). The RSTR cookie hides that, but the
-link then drops 300 s after the run stage, every time. Probably a restore
-timeout. With `calib.nvm`, `prov.der`, the NVM files and cookie 0 it stays
-up (checked past 340 s on the XR).
+(0x8BADF00D, `[SEC] Device is virgin`). The RSTR cookie hides that. With
+`calib.nvm`, `prov.der`, the NVM files and cookie 0 the crash is gone.
+
+The modem also has to sleep. A health monitor in its firmware (`ice_abcc`)
+takes it down when it hasn't slept for 300 s, and the link drops about 320 s
+after the run stage. It only sleeps with the link in ASPM L1.2, as
+[Orchard Linux](https://github.com/OrchardLinux/orchard/pull/795) found.
+`iosm` asks for all L1 substates at probe and gives the modem iOS's LTR
+latency, 0x1008 (linux-0022). It warns `no ASPM L1.2` when that fails.
+Its startup timer also has to stop once the IPC runs, or it reads the modem
+hundreds of times a second (linux-0034, from Orchard).
+
+Replaying iOS's 134 boot requests (`tools/xr-modem/replay.py`) also kept the
+modem up without L1.2. Neither half of them alone did.
+Message names come from [ARIstoteles](https://github.com/seemoo-lab/aristoteles).
 
 The firmware lists its channels as
 `ARI= USB2 PCIE0; AT= USIF1 USB0 PCIE2 RUE[0-1]`. There is no MBIM channel.

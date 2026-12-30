@@ -264,3 +264,63 @@ index 021349a78..69b8e0eba 100644
  }
  
  /* transfer control data to modem */
+diff --git a/drivers/net/wwan/iosm/iosm_ipc_pcie.c b/drivers/net/wwan/iosm/iosm_ipc_pcie.c
+--- a/drivers/net/wwan/iosm/iosm_ipc_pcie.c
++++ b/drivers/net/wwan/iosm/iosm_ipc_pcie.c
+@@ -6,6 +6,7 @@
+ #include <linux/acpi.h>
+ #include <linux/bitfield.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/suspend.h>
+ #include <net/rtnetlink.h>
+ 
+@@ -216,6 +217,40 @@
+ 		dev_aspm_enabled ? "Enabled" : "Disabled");
+ }
+ 
++/*
++ * badapple: Apple's XMM7560 has to sleep. Its firmware takes the modem down
++ * after 300 s without sleep, and it only sleeps with the link in L1.2. Ask
++ * for all L1 substates (the default policy keeps only what firmware set)
++ * and give the modem the LTR latency iOS uses.
++ */
++static void ipc_pcie_apple_l1ss(struct iosm_pcie *ipc_pcie)
++{
++	struct pci_dev *pdev = ipc_pcie->pci;
++	u16 ltr = pci_find_ext_capability(pdev, PCI_EXT_CAP_ID_LTR);
++	u16 l1ss = pci_find_ext_capability(pdev, PCI_EXT_CAP_ID_L1SS);
++	u32 ctl1 = 0;
++	int ret;
++
++	if (pdev->device != INTEL_CP_DEVICE_7560_ID ||
++	    !of_machine_is_compatible("apple,t8020"))
++		return;
++
++	if (ltr) {
++		pci_write_config_word(pdev, ltr + PCI_LTR_MAX_SNOOP_LAT, 0x1008);
++		pci_write_config_word(pdev, ltr + PCI_LTR_MAX_NOSNOOP_LAT, 0x1008);
++	}
++
++	ret = pci_enable_link_state(pdev, PCIE_LINK_STATE_L1 |
++				    PCIE_LINK_STATE_L1_1 | PCIE_LINK_STATE_L1_2 |
++				    PCIE_LINK_STATE_L1_1_PCIPM |
++				    PCIE_LINK_STATE_L1_2_PCIPM);
++	if (l1ss)
++		pci_read_config_dword(pdev, l1ss + PCI_L1SS_CTL1, &ctl1);
++	if (ret || !(ctl1 & PCI_L1SS_CTL1_ASPM_L1_2))
++		dev_warn(ipc_pcie->dev, "no ASPM L1.2 (%d, L1SS %#x), the modem can't sleep\n",
++			 ret, ctl1);
++}
++
+ /* Initializes PCIe endpoint configuration */
+ static void ipc_pcie_config_init(struct iosm_pcie *ipc_pcie)
+ {
+@@ -301,6 +336,7 @@
+ 	}
+ 
+ 	ipc_pcie_config_aspm(ipc_pcie);
++	ipc_pcie_apple_l1ss(ipc_pcie);
+ 	dev_dbg(ipc_pcie->dev, "PCIe device enabled.");
+ 
+ 	/* Read WWAN RTD3 BIOS Setting
