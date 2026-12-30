@@ -79,4 +79,5 @@ kill $! 2>/dev/null
 killall telnetd getty 2>/dev/null
 umount /sys/kernel/debug
 nura
+telnetd -b $IP:23 -l /sbin/shell
 while true; do sleep 255; done

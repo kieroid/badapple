@@ -145,11 +145,12 @@ $(IMAGE): tools/kernel.config FORCE
 	$(MAKE) -C $(KDIR) $(KBUILD) -j$$(nproc) Image.gz
 
 # Read-only APFS for install.sh, which saves iOS's factory data before the
-# wipe. Out of tree, built against our kernel.
+# wipe. Out of tree, rebuilt when the kernel release changes, not on every
+# kernel build (that one touches generated headers and rebuilds the kernel).
 APFS_SRC := build/apfs
 APFS_REV := 84d02be3d0d9cbbd38cbd1b71866dd275c1427a4
 apfs: $(APFS_SRC)/apfs.ko
-$(APFS_SRC)/apfs.ko: $(IMAGE)
+$(APFS_SRC)/apfs.ko: $(KDIR)/include/config/kernel.release | $(IMAGE)
 	$(call fetch,$(APFS_SRC),https://github.com/linux-apfs/linux-apfs-rw.git,$(APFS_REV))
 	cd $(APFS_SRC) && ./genver.sh
 	$(MAKE) -C $(KDIR) $(KBUILD) M=$(abspath $(APFS_SRC)) modules

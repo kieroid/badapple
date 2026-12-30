@@ -20,6 +20,7 @@ def parse(d):
             p = p[4 + l:]
 
 if __name__ == '__main__':
+    assert list(parse(frame(0x3e, 0x115, 1, [(1, b'ab')]))) == [(0x3e, 0x115, 1, b'ab')]
     if len(sys.argv) < 3:
         sys.exit('usage: atari.py /dev/wwan0xmmrpc0 CMD...')
     fd = os.open(sys.argv[1], os.O_RDWR)

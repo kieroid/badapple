@@ -25,8 +25,9 @@ for v in 0 1 2 3 4 5 6 7 8 9; do
 	elif [ -d $M/bbfs ]; then
 		tar cf $H/baseband-data.tar -C $M .
 	elif [ -d $M/Cryptexes ]; then
-		cd $M && tar cf $H/preboot.tar */usr/local/standalone/firmware/Baseband \
-			*/System/Library/Caches/apticket.der && cd /
+		(cd $M && tar cf $H/preboot.tar */usr/local/standalone/firmware/Baseband \
+			*/System/Library/Caches/apticket.der) ||
+			{ umount $M; echo "FAILED: no modem files on Preboot"; exit 1; }
 	fi
 	umount $M
 done

@@ -48,7 +48,10 @@ while True:
         c = req(0x104)
         if word(c, 1) != 0:
             sys.exit('read failed %r' % c)
-        data += c[3][:word(c, 2)]
+        chunk = c.get(3, b'')[:word(c, 2) or 0]
+        if not chunk:
+            sys.exit('empty chunk %r' % c)
+        data += chunk
     open('%s/%d.hdr' % (out, fid), 'wb').write(hdr)
     open('%s/%d.bin' % (out, fid), 'wb').write(data[:size])
     print('file', fid, 'size', size, 'got', len(data), 'magic', data[:4].hex())
