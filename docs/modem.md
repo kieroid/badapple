@@ -85,7 +85,7 @@ make -C build/linux LLVM=1 ARCH=arm64 -j$(nproc) modules   # iosm.ko
 ```
 
 `tools/xr-modem/bundle.sh build/harvest-<serial>` fills `build/modem` with
-`iosm.ko`, `go.sh`, `bbload.sh`, a `bb.list` and the files it names under
+`iosm.ko`, `go.sh`, `bbload.sh`, the ARI tools, a `bb.list` and the files it names under
 `bb/`, from what `make install` saved. Keep them under `build/`, which git
 ignores, since the `bb/` files are personal. Then, from a fresh boot:
 
