@@ -57,9 +57,7 @@ How the XR differs from the XS Max:
 - Modem: StartAck hardware config 0x80000054, the XS Max uses 0x80000051. On
   the XS Max the sw_sdn hog alone leaves the link down. After boot, pulse AP
   GPIO 7 low for 200 ms (0x23c100000 + 7 * 4, 0x72603 to 0x72602 and back),
-  then `echo 1 > /sys/bus/pci/rescan`. Our XS Max lost its factory
-  calibration with iOS, so its modem only runs in restore mode
-  (docs/modem.md).
+  then `echo 1 > /sys/bus/pci/rescan`.
 
 Two files are still named after the XS Max: the Plasma preset
 `apple,d331p.conf` and the PulseAudio profile `d331p.conf`.

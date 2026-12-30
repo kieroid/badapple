@@ -56,7 +56,8 @@ for. The protocol comes from iOS 16.6.1 `libBBUpdaterDynamic` and
 The images come from the `ICE18` baseband bundle in an iOS restore image.
 They are personalized and never go in this repo:
 
-- `psi_ram.bin`: Apple signs it per device. Ask TSS
+- `psi_ram.bin`: Apple signs it per device. The harvest's `preboot.tar` has
+  the signed one and `bbticket.der`. Ask TSS
   (`gs.apple.com/TSS/controller?action=2`, the baseband tags of libtatsu)
   with BbChipID 0x5e, BbGoldCertId, BbSNUM and BbNonce, then stitch the
   returned blob over the end of the PSI like idevicerestore does. The cert id
@@ -71,9 +72,12 @@ They are personalized and never go in this repo:
   reads them from the FDR items `bbcl` (served whole) and `bbpv` in
   `/private/var/hardware/FactoryData/System/Library/Caches/com.apple.factorydata/`,
   named `<item>-0000005E-<SNUM>`. Wiping iOS loses them, and only an iOS
-  restore gets them back from Apple.
+  restore gets them back from Apple. `make install` saves them first, in
+  `hardware.tar` under `build/harvest-<serial>/`. iOS keeps that volume
+  unencrypted, so Linux reads it with a read-only APFS module.
 - `static.nvm` and `dynamic.nvm`: the modem's settings. iOS keeps them in its
-  baseband volume. The NVM sync below pulls them from a running modem.
+  baseband volume (`baseband-data.tar` in the harvest, with `mrc.dat`). The
+  NVM sync below pulls them from a running modem.
 
 ```sh
 make kernel

@@ -64,12 +64,10 @@ This runs Linux from RAM and leaves the phone as it was.
 XS Max only for now. The installer refuses other phones.
 
 > [!WARNING]
-> This wipes `nvme0n1p2`. If that partition doesn't exist yet, for example
-> because iOS is still installed, it repartitions the whole NVMe and iOS is
-> gone, and with it the modem's factory calibration, so the modem stops
-> working. To get iOS back later you restore the phone in DFU, and Apple only
-> lets you install the newest signed version. The restore brings the
-> calibration back too.
+> If iOS is still on the phone, this wipes it. First it copies what only an
+> iOS restore brings back to `build/harvest-<serial>/`: the factory
+> calibration, which the modem needs, and the modem's settings. Keep that
+> folder. It's personal, so don't share it.
 
 1. Build Mesa and the Nura root filesystem. `PMOS_PASSWORD` becomes the
    password for `user` on the phone.
@@ -79,28 +77,15 @@ XS Max only for now. The installer refuses other phones.
    PMOS_PASSWORD=yourpassword tools/pmos/build.sh
    ```
 
-2. Build `boot.bin`, the kernel image m1n1 loads from the NVMe:
+2. Put the phone in DFU, run usbliter8, move the cable over to the PC and
+   install. Your firewall has to let `172.16.42.0/24` reach port 8003. It
+   asks before it wipes anything, and goes straight into Nura when it's done.
 
    ```sh
-   make bootbin
+   make install
    ```
 
-3. Boot the phone from the PC, as in step 5 above.
-
-4. In another terminal, serve the repo. Your firewall has to let
-   `172.16.42.0/24` reach port 8003.
-
-   ```sh
-   python3 -m http.server 8003 --bind 172.16.42.2
-   ```
-
-5. Run the installer on the phone:
-
-   ```sh
-   tools/tsh.py "wget -qO- http://172.16.42.2:8003/tools/pmos/install.sh | NOW=$(date +%s) sh"
-   ```
-
-6. Boot into Nura. From the PC, after usbliter8:
+3. Later boots, from the PC after usbliter8:
 
    ```sh
    tools/iboot-boot.sh build/iboot/kernelcache-chainload.img4
@@ -109,12 +94,12 @@ XS Max only for now. The installer refuses other phones.
    A [germin8](https://forgejo.toe.quest/kiki/germin8) board skips the PC:
    pick Boot and press RESET.
 
-7. Log in as `user`.
+4. Log in as `user`.
 
 If you hold volume down while it boots, you get a menu of the `.bin` files
 on the NVMe. The volume buttons move and the side button boots.
 
-To update the kernel later, run step 2 again and copy `build/iboot/boot.bin`
+To update the kernel later, run `make bootbin` and copy `build/iboot/boot.bin`
 to the FAT partition. m1n1 picks the newest `.bin` by date, so if you keep a
 backup copy, give it an older one.
 

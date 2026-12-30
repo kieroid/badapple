@@ -46,7 +46,7 @@ ifname=$(cat $G/functions/$net/ifname)
 ifconfig "$ifname" $IP up
 unudhcpd -i "$ifname" -s $IP -c 172.16.42.2 &
 
-if [ "$hl_rd" = nvme ]; then
+nura() {
 	mkdir -p /sysroot
 	for i in $(seq 20); do
 		mount -o rw /dev/nvme0n1p2 /sysroot && break
@@ -59,7 +59,8 @@ if [ "$hl_rd" = nvme ]; then
 			</sysroot/dev/console >/sysroot/dev/console 2>&1
 	fi
 	echo "no root filesystem on NVMe, starting a shell"
-fi
+}
+[ "$hl_rd" = nvme ] && nura
 
 mount -t debugfs debugfs /sys/kernel/debug
 printf '#!/bin/sh\nexec /bin/sh -l\n' > /sbin/shell
@@ -70,5 +71,12 @@ while [ -e /dev/ttyGS0 ]; do
 	echo " " > /dev/ttyGS0
 	read -r _ < /dev/ttyGS0 && getty -n -l /sbin/shell ttyGS0 115200 vt100
 	sleep 1
-done
+done &
+# install.sh asks for Nura when it's done, which saves a reboot through DFU
+until [ -e /run/nura ]; do sleep 1; done
+sleep 2
+kill $! 2>/dev/null
+killall telnetd getty 2>/dev/null
+umount /sys/kernel/debug
+nura
 while true; do sleep 255; done

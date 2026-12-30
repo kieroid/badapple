@@ -30,6 +30,11 @@ chroot $D sfdisk -q --part-uuid /dev/nvme0n1 1 $BOOT_PART
 chroot $D mkfs.ext4 -q -F -L pmOS /dev/nvme0n1p2
 mkdir -p /mnt/r && mount /dev/nvme0n1p2 /mnt/r
 wget -q -O - $H/rootfs.tar | tar x -C /mnt/r
+# iOS's factory data from harvest.sh, kept with the system that uses it
+if [ -s /tmp/harvest/SHA256SUMS ]; then
+	mkdir -p /mnt/r/var/lib/harvest
+	cp /tmp/harvest/* /mnt/r/var/lib/harvest/
+fi
 umount /mnt/r
 mkdir -p /mnt/b && mount /dev/nvme0n1p1 /mnt/b
 wget -q -O /mnt/b/boot.tmp ${H%/pmos}/iboot/boot.bin
@@ -37,3 +42,5 @@ mv /mnt/b/boot.tmp /mnt/b/boot.bin
 umount /mnt/b
 sync
 echo DONE
+# the ramdisk's init switches to Nura when this shows up
+touch /run/nura

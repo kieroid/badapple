@@ -15,6 +15,8 @@
 # bootbin      boot.bin for the NVMe, and the m1n1 that loads it
 # boot         build the kernelcache and send it to a phone in pwned DFU
 # rootfs       cross-build Mesa and tools/cl-test.c into build/alpine/rootfs
+# apfs         read-only APFS module, for saving iOS's factory data
+# install      boot the phone, save its iOS factory data, install Nura
 
 # d331p is the XS Max, n841 the XR.
 BOARD ?= d331p
@@ -64,7 +66,7 @@ BOOTARGS ?= earlycon console=tty0 ignore_loglevel cma=64M
 need = @test -n "$(1)" || { echo "set $(2)"; exit 1; }
 
 .PHONY: doctor check deps patch pmgr m1n1 kernel initramfs images ticket kernelcache \
-	m1n1cache bootbin boot rootfs clean FORCE
+	m1n1cache bootbin boot rootfs apfs install clean FORCE
 FORCE:
 
 doctor:
@@ -141,6 +143,16 @@ $(IMAGE): tools/kernel.config FORCE
 	@! grep -E '^(CONFIG_|\# CONFIG_.* is not set)' tools/kernel.config | grep -vxFf $(KDIR)/.config || \
 	    { echo "options above are missing from the kernel"; exit 1; }
 	$(MAKE) -C $(KDIR) $(KBUILD) -j$$(nproc) Image.gz
+
+# Read-only APFS for install.sh, which saves iOS's factory data before the
+# wipe. Out of tree, built against our kernel.
+APFS_SRC := build/apfs
+APFS_REV := 84d02be3d0d9cbbd38cbd1b71866dd275c1427a4
+apfs: $(APFS_SRC)/apfs.ko
+$(APFS_SRC)/apfs.ko: $(IMAGE)
+	$(call fetch,$(APFS_SRC),https://github.com/linux-apfs/linux-apfs-rw.git,$(APFS_REV))
+	cd $(APFS_SRC) && ./genver.sh
+	$(MAKE) -C $(KDIR) $(KBUILD) M=$(abspath $(APFS_SRC)) modules
 
 initramfs: $(INITRAMFS)
 
@@ -272,6 +284,10 @@ $(IBOOT)/kernelcache-chainload.img4: $(M1N1) FORCE | $(IBOOT)
 # iboot-boot.sh checks for the one-time images itself.
 boot: $(KERNELCACHE)
 	IBOOT=$(IBOOT) ./tools/iboot-boot.sh $(KERNELCACHE)
+
+# Needs tools/pmos/build.sh run first. Boots the phone itself if no shell is up.
+install: bootbin apfs
+	tools/pmos/flash.sh
 
 # Mesa's build-time compilers for the host, pinned to the commit
 # patches/mesa/*.patch was made on. Needs clang, LLVM's SPIR-V translator and
